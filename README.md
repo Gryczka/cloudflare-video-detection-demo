@@ -50,6 +50,8 @@ All of this is gated behind a single switch, `PUBLIC_DEMO_MODE` (default `"true"
 
 ## Architecture & bindings
 
+![Video Detection Cloudflare architecture](docs/architecture-tile-dark.png)
+
 A single Worker (custom entrypoint `src/worker.ts`, which wraps Astro's `handle()`):
 
 | Binding | Type | Purpose |
