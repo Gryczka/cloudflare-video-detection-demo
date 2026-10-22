@@ -13,12 +13,12 @@ const steps = [
 	{
 		accent: 'compute',
 		title: 'Push expensive work to Workers AI',
-		body: 'PPE vision and legacy DETR run behind an AI binding with separate attempt caps; the browser keeps capture and overlay state.',
+		body: 'Legacy DETR, Clef Flash, Clairic, and comparison VLMs run behind one AI binding with separate attempt caps; the browser keeps capture, overlays, and probability meters lightweight.',
 	},
 	{
 		accent: 'ai',
 		title: 'Keep state in the browser',
-		body: 'Zones, event logs, model choices, and PPE assessment state are tab-local, so the demo avoids extra persistence services.',
+		body: 'Zones, event logs, model choices, PPE assessments, and custom Clef question schemas are tab-local, so the demo avoids extra persistence services.',
 	},
 	{
 		accent: 'media',
@@ -38,7 +38,7 @@ const ppeDaily = DEMO_LIMITS.ppe.dailyCap.toLocaleString('en-US');
 		<Hero
 			kicker="Reference architecture"
 			title="From camera to Workers AI and back"
-			subtitle="Detection and on-demand PPE use bounded images, rate limits and daily provider-attempt quotas. The legacy DETR binding served a synthetic availability probe despite catalog omission."
+			subtitle="How this demo pushes frames to Cloudflare, runs DETR, Clef Flash, Clairic, and vision LLMs on Workers AI behind rate limits and daily provider-attempt caps, and renders detections and calibrated probabilities back in the browser."
 			model="Astro · Workers · Workers AI · Rate limiting"
 			meta="open public demo · cost-bounded"
 			cta={{ label: 'See the architecture', href: '#architecture' }}
@@ -87,7 +87,7 @@ const ppeDaily = DEMO_LIMITS.ppe.dailyCap.toLocaleString('en-US');
 		</section>
 
 		<FlowBreakdown />
-		<HowItWorks title="Why this shape?" subtitle="The same platform primitives support live detection, virtual perimeter monitoring, and PPE compliance with only route-level behavior changes." steps={steps} />
+		<HowItWorks title="Why this shape?" subtitle="The same platform primitives support live detection, virtual perimeter monitoring, PPE compliance, and structured multimodal decisions with only route-level behavior changes." steps={steps} />
 	</main>
 	<Footer />
 </Layout>
