@@ -2,6 +2,12 @@
 import { DEMO_LIMITS, SELF_HOST_FALLBACK_URL } from '../lib/demo-limits';
 import DetectorNotice from './DetectorNotice.astro';
 
+interface Props {
+	/** `structured` describes the Decide / Extract views instead of PPE and detection. */
+	variant?: 'ppe' | 'structured';
+}
+const { variant = 'ppe' } = Astro.props;
+
 // Baked from the shared constants so the disclosed numbers always match what is
 // enforced. Visibility is confirmed at runtime via /api/demo-status (hidden when
 // PUBLIC_DEMO_MODE=false, i.e. a self-hosted / production deployment).
@@ -9,18 +15,29 @@ const ppePerMin = DEMO_LIMITS.ppe.perSessionPerMinute;
 const ppeDaily = DEMO_LIMITS.ppe.dailyCap.toLocaleString('en-US');
 const ppeSeconds = DEMO_LIMITS.ppe.continuousMs / 1000;
 const ppePeople = DEMO_LIMITS.ppe.maxPeople;
+const structuredPerMin = DEMO_LIMITS.structured.perSessionPerMinute;
+const structuredDaily = DEMO_LIMITS.structured.dailyCap.toLocaleString('en-US');
+const structuredSeconds = DEMO_LIMITS.structured.sampleMs / 1000;
 ---
 
-<DetectorNotice />
+{variant === 'ppe' && <DetectorNotice />}
 <aside class="demo-notice container" data-demo-notice hidden role="note" aria-label="Open demo notice">
 	<div class="demo-notice-inner">
 		<span class="demo-notice-badge">Open public demo</span>
-		<p>
-			Visual evaluation runs on demand or <strong>continuously every {ppeSeconds}s</strong>, with up to {ppePeople} person crops per frame,
-			a {ppePerMin}/minute request limit, an additional IP gate and {ppeDaily} provider attempts/day (one per crop, including retries).
-			Self-hosting retains these safeguards unless explicitly disabled.
-			Legacy DETR serving was verified separately; detection retains its own IP/session and daily-attempt guards.
-		</p>
+		{variant === 'structured' ? (
+			<p>
+				Decide, Extract and Extract + Decide sample <strong>one frame every {structuredSeconds}s</strong>, with a {structuredPerMin}/minute
+				request limit, an additional IP gate and {structuredDaily} Clef Flash and Clairic calls/day shared across the three views
+				(Extract + Decide uses up to two per frame). Self-hosting retains these safeguards unless explicitly disabled.
+			</p>
+		) : (
+			<p>
+				Visual evaluation runs on demand or <strong>continuously every {ppeSeconds}s</strong>, with up to {ppePeople} person crops per frame,
+				a {ppePerMin}/minute request limit, an additional IP gate and {ppeDaily} provider attempts/day (one per crop, including retries).
+				Self-hosting retains these safeguards unless explicitly disabled.
+				Object detection has its own IP/session and daily-attempt guards.
+			</p>
+		)}
 		<a class="demo-notice-link" data-self-host-link href={SELF_HOST_FALLBACK_URL} target="_blank" rel="noopener">Run your own →</a>
 		<button class="demo-notice-dismiss" type="button" data-demo-dismiss aria-label="Dismiss notice">×</button>
 	</div>

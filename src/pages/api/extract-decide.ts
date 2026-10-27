@@ -18,6 +18,7 @@ import {
 	json,
 	normalizeImageString,
 } from '../../lib/api-helpers.ts';
+import { guardStructured } from '../../lib/structured-guard.ts';
 import { asRecipeKey, DEFAULT_RECIPE, normalizeSettings, runRecipe, StageError } from '../../lib/extract-decide.ts';
 
 // Server-render on every request (dynamic API endpoint).
@@ -75,4 +76,4 @@ export async function handleExtractDecide(
 	}
 }
 
-export const POST: APIRoute = ({ request, url }) => handleExtractDecide({ request, url });
+export const POST: APIRoute = ({ request, url }) => guardStructured('extract-decide', request, url, handleExtractDecide);

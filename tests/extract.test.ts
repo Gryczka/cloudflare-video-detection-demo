@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { EXTRACT_PRESETS } from '../lib/field-schema.ts';
-import { CLAIRIC_MODEL, handleExtract } from '../pages/api/extract.ts';
+import { describe, it } from 'vitest';
+import { EXTRACT_PRESETS } from '../src/lib/field-schema.ts';
+import { CLAIRIC_MODEL, handleExtract } from '../src/pages/api/extract.ts';
 
 type RecordedCall = { model: string; input: any };
 
@@ -43,7 +43,7 @@ describe('POST /api/extract', () => {
 		const response = await handleExtract(post('hello', 'text/plain'), runAI);
 		assert.equal(response.status, 415);
 		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.deepEqual(await response.json(), { error: 'Send an application/json or image/* request body.' });
+		assert.deepEqual(await response.json<any>(), { error: 'Send an application/json or image/* request body.' });
 		assert.equal(calls.length, 0);
 	});
 
@@ -71,7 +71,7 @@ describe('POST /api/extract', () => {
 		assert.deepEqual(calls[0].input.images, [sampleDataUrl]);
 		assert.deepEqual(calls[0].input.fields, EXTRACT_PRESETS.scene.fields);
 
-		const payload = await response.json();
+		const payload = await response.json<any>();
 		assert.equal(payload.model, CLAIRIC_MODEL);
 		assert.equal(payload.preset, 'scene');
 		assert.deepEqual(payload.answers, cannedAnswer.answers);
@@ -84,7 +84,7 @@ describe('POST /api/extract', () => {
 	it('selects the site preset from the query string', async () => {
 		const { calls, runAI } = recorder(cannedAnswer);
 		const response = await handleExtract(post(sampleImageBytes, 'image/jpeg', '?preset=site'), runAI);
-		assert.equal((await response.json()).preset, 'site');
+		assert.equal((await response.json<any>()).preset, 'site');
 		assert.deepEqual(calls[0].input.fields, EXTRACT_PRESETS.site.fields);
 		assert.equal(calls[0].input.state, EXTRACT_PRESETS.site.state);
 	});
@@ -93,13 +93,13 @@ describe('POST /api/extract', () => {
 		for (const key of Object.keys(EXTRACT_PRESETS)) {
 			const { calls, runAI } = recorder(cannedAnswer);
 			const response = await handleExtract(post(sampleImageBytes, 'image/jpeg', `?preset=${key}`), runAI);
-			assert.equal((await response.json()).preset, key);
+			assert.equal((await response.json<any>()).preset, key);
 			assert.deepEqual(calls[0].input.fields, EXTRACT_PRESETS[key as keyof typeof EXTRACT_PRESETS].fields);
 		}
 
 		const { calls, runAI } = recorder(cannedAnswer);
 		const response = await handleExtract(post(sampleImageBytes, 'image/jpeg', '?preset=toString'), runAI);
-		assert.equal((await response.json()).preset, 'scene');
+		assert.equal((await response.json<any>()).preset, 'scene');
 		assert.deepEqual(calls[0].input.fields, EXTRACT_PRESETS.scene.fields);
 	});
 
@@ -113,7 +113,7 @@ describe('POST /api/extract', () => {
 		assert.equal(response.status, 200);
 		assert.deepEqual(calls[0].input.fields, { mug_color: { type: 'text', instructions: 'Color of the mug' } });
 		assert.equal(calls[0].input.state, 'Desk cam');
-		const payload = await response.json();
+		const payload = await response.json<any>();
 		assert.equal(payload.preset, 'custom');
 		assert.deepEqual(payload.fields, calls[0].input.fields);
 	});
@@ -125,7 +125,7 @@ describe('POST /api/extract', () => {
 			post(JSON.stringify({ image: sampleDataUrl, preset: 'site', fields }), 'application/json'),
 			runAI
 		);
-		const payload = await response.json();
+		const payload = await response.json<any>();
 		assert.equal(payload.preset, 'site');
 		assert.equal(calls[0].input.state, EXTRACT_PRESETS.site.state);
 		assert.deepEqual(calls[0].input.fields, fields);
@@ -138,7 +138,7 @@ describe('POST /api/extract', () => {
 			runAI
 		);
 		assert.equal(response.status, 400);
-		assert.match((await response.json()).error, /requires both "min" and "max"/);
+		assert.match((await response.json<any>()).error, /requires both "min" and "max"/);
 		assert.equal(calls.length, 0);
 	});
 
@@ -156,7 +156,7 @@ describe('POST /api/extract', () => {
 		const { runAI } = recorder(new Error('AiError: 5006: bad input'));
 		const response = await handleExtract(post(sampleImageBytes, 'image/jpeg'), runAI);
 		assert.equal(response.status, 500);
-		assert.deepEqual(await response.json(), {
+		assert.deepEqual(await response.json<any>(), {
 			error: 'AiError: 5006: bad input',
 			model: CLAIRIC_MODEL,
 			preset: 'scene',
@@ -166,7 +166,7 @@ describe('POST /api/extract', () => {
 	it('tolerates a null or malformed model result', async () => {
 		const { runAI } = recorder(null);
 		const response = await handleExtract(post(sampleImageBytes, 'image/jpeg'), runAI);
-		const payload = await response.json();
+		const payload = await response.json<any>();
 		assert.deepEqual(payload.answers, {});
 		assert.equal(payload.truncated, false);
 		assert.deepEqual(payload.usage, { input_tokens: 0, output_tokens: 0, image_tokens: 0, passes: 0 });

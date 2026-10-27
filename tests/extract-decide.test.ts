@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { normalizeFields } from '../lib/field-schema.ts';
+import { describe, it } from 'vitest';
+import { normalizeFields } from '../src/lib/field-schema.ts';
 import {
 	CLAIRIC_MODEL,
 	CLEF_FLASH_MODEL,
@@ -13,9 +13,9 @@ import {
 	RECIPES,
 	runRecipe,
 	standardDrinks,
-} from '../lib/extract-decide.ts';
-import { normalizeQuestions } from '../pages/api/decide.ts';
-import { handleExtractDecide } from '../pages/api/extract-decide.ts';
+} from '../src/lib/extract-decide.ts';
+import { normalizeQuestions } from '../src/pages/api/decide.ts';
+import { handleExtractDecide } from '../src/pages/api/extract-decide.ts';
 
 const image = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
 
@@ -182,7 +182,7 @@ describe('POST /api/extract-decide', () => {
 			runAI
 		);
 		assert.equal(response.status, 200);
-		const payload = await response.json();
+		const payload = await response.json<any>();
 		assert.equal(payload.recipe, 'drink');
 		assert.match(payload.result.subline, /^10% of a 3\.0 L daily goal/);
 		assert.equal(typeof payload.inferenceMs, 'number');
@@ -196,7 +196,7 @@ describe('POST /api/extract-decide', () => {
 		};
 		const response = await handleExtractDecide(post(new Uint8Array([1]), 'image/jpeg', '?recipe=fingers'), runAI);
 		assert.equal(response.status, 500);
-		assert.deepEqual(await response.json(), {
+		assert.deepEqual(await response.json<any>(), {
 			error: 'AiError: preview capacity',
 			stage: 'extract',
 			model: CLAIRIC_MODEL,

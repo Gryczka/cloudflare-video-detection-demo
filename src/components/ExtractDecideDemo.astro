@@ -154,7 +154,21 @@ const defaultRecipe = RECIPE_MENU[0];
 	if (root) initExtractDecide(root);
 
 	function initExtractDecide(root: HTMLElement) {
-		const sampleMs = 1500;
+		let sampleMs = 1500;
+		// The open demo samples more slowly to match its rate limit; self-hosted
+		// deployments (PUBLIC_DEMO_MODE=false) keep the default cadence.
+		(window as any).__demoStatus =
+			(window as any).__demoStatus ||
+			fetch('/api/demo-status')
+				.then((r) => (r.ok ? r.json() : Promise.reject(new Error('status'))))
+				.catch(() => ({ demoMode: true }));
+		const cadenceReady = (window as any).__demoStatus
+			.then((status: any) => {
+				if (status?.demoMode !== false) sampleMs = Math.max(sampleMs, status?.structured?.sampleMs ?? 3000);
+			})
+			.catch(() => {
+				sampleMs = Math.max(sampleMs, 3000);
+			});
 
 		const q = <T extends Element = HTMLElement>(sel: string, scope: ParentNode = root) => scope.querySelector(sel) as T;
 		const decideCard = q('[data-stage="decide"]');
@@ -412,8 +426,11 @@ const defaultRecipe = RECIPE_MENU[0];
 
 		function startPolling() {
 			if (intervalId) return;
-			captureAndRun();
-			intervalId = window.setInterval(captureAndRun, sampleMs);
+			cadenceReady.then(() => {
+				if (intervalId || !stream || document.hidden) return;
+				captureAndRun();
+				intervalId = window.setInterval(captureAndRun, sampleMs);
+			});
 		}
 
 		function stopPolling() {
@@ -554,6 +571,10 @@ const defaultRecipe = RECIPE_MENU[0];
 					signal: controller.signal,
 				});
 				const payload = await response.json().catch(() => ({}));
+				if (response.status === 429 && payload.demoLimit && payload.reason === 'demo_rate_limit') {
+					setStatus('Demo rate limit, retrying', 'pending');
+					return;
+				}
 				if (!response.ok) {
 					const where = payload.stage ? ` (${payload.stage} stage, ${payload.model})` : '';
 					throw new Error(`${payload.error || `Request failed with ${response.status}`}${where}`);

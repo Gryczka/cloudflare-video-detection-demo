@@ -212,7 +212,21 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 		const root = document.querySelector('[data-decide-demo]');
 		if (!root) return;
 
-		const sampleMs = 900;
+		let sampleMs = 900;
+		// The open demo samples more slowly to match its rate limit; self-hosted
+		// deployments (PUBLIC_DEMO_MODE=false) keep the default cadence.
+		window.__demoStatus =
+			window.__demoStatus ||
+			fetch('/api/demo-status')
+				.then((r) => (r.ok ? r.json() : Promise.reject(new Error('status'))))
+				.catch(() => ({ demoMode: true }));
+		const cadenceReady = window.__demoStatus
+			.then((status) => {
+				if (status?.demoMode !== false) sampleMs = Math.max(sampleMs, status?.structured?.sampleMs ?? 3000);
+			})
+			.catch(() => {
+				sampleMs = Math.max(sampleMs, 3000);
+			});
 		const captureWidth = 640;
 		const captureHeight = 360;
 		const storageKey = 'cf_vision_decide_custom_v1';
@@ -1005,8 +1019,11 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 
 		function startPolling() {
 			if (intervalId) return;
-			captureAndDecide();
-			intervalId = window.setInterval(captureAndDecide, sampleMs);
+			cadenceReady.then(() => {
+				if (intervalId || !stream || document.hidden) return;
+				captureAndDecide();
+				intervalId = window.setInterval(captureAndDecide, sampleMs);
+			});
 		}
 
 		function stopPolling() {
@@ -1179,6 +1196,10 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 				});
 
 				const payload = await response.json().catch(() => ({}));
+				if (response.status === 429 && payload.demoLimit && payload.reason === 'demo_rate_limit') {
+					setStatus('Demo rate limit, retrying', 'pending');
+					return;
+				}
 				if (!response.ok) {
 					throw new Error(payload.error || `Decision request failed with ${response.status}`);
 				}

@@ -39,8 +39,9 @@ export async function readImage(request: Request): Promise<ArrayBuffer> {
 export async function readJson(request: Request, maxBytes = MAX_JSON_BYTES): Promise<unknown> {
 	const type = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
 	if (type !== 'application/json') throw new ImageInputError('Send an application/json request body.', 415);
+	const tooLarge = `Request body exceeds ${Math.round(maxBytes / 1024 / 1024)} MiB.`;
 	const length = request.headers.get('content-length');
-	if (length && Number(length) > maxBytes) throw new ImageInputError('Evaluation request exceeds 8 MiB.', 413);
+	if (length && Number(length) > maxBytes) throw new ImageInputError(tooLarge, 413);
 	if (!request.body) throw new ImageInputError('Evaluation request body is empty.');
 	const reader = request.body.getReader();
 	const chunks: Uint8Array[] = [];
@@ -50,7 +51,7 @@ export async function readJson(request: Request, maxBytes = MAX_JSON_BYTES): Pro
 			const { done, value } = await reader.read();
 			if (done) break;
 			size += value.byteLength;
-			if (size > maxBytes) throw new ImageInputError('Evaluation request exceeds 8 MiB.', 413);
+			if (size > maxBytes) throw new ImageInputError(tooLarge, 413);
 			chunks.push(value);
 		}
 	} catch (error) {

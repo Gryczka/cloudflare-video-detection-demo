@@ -181,7 +181,21 @@ const defaultPreset = EXTRACT_PRESETS[DEFAULT_EXTRACT_PRESET];
 	if (root) initExtractDemo(root);
 
 	function initExtractDemo(root: HTMLElement) {
-		const sampleMs = 1200;
+		let sampleMs = 1200;
+		// The open demo samples more slowly to match its rate limit; self-hosted
+		// deployments (PUBLIC_DEMO_MODE=false) keep the default cadence.
+		(window as any).__demoStatus =
+			(window as any).__demoStatus ||
+			fetch('/api/demo-status')
+				.then((r) => (r.ok ? r.json() : Promise.reject(new Error('status'))))
+				.catch(() => ({ demoMode: true }));
+		const cadenceReady = (window as any).__demoStatus
+			.then((status: any) => {
+				if (status?.demoMode !== false) sampleMs = Math.max(sampleMs, status?.structured?.sampleMs ?? 3000);
+			})
+			.catch(() => {
+				sampleMs = Math.max(sampleMs, 3000);
+			});
 		const captureWidth = 640;
 		const captureHeight = 360;
 		const storageKey = 'cf_vision_extract_custom_v1';
@@ -590,8 +604,11 @@ const defaultPreset = EXTRACT_PRESETS[DEFAULT_EXTRACT_PRESET];
 
 		function startPolling() {
 			if (intervalId) return;
-			captureAndExtract();
-			intervalId = window.setInterval(captureAndExtract, sampleMs);
+			cadenceReady.then(() => {
+				if (intervalId || !stream || document.hidden) return;
+				captureAndExtract();
+				intervalId = window.setInterval(captureAndExtract, sampleMs);
+			});
 		}
 
 		function stopPolling() {
@@ -744,6 +761,10 @@ const defaultPreset = EXTRACT_PRESETS[DEFAULT_EXTRACT_PRESET];
 			try {
 				const response = await fetch(fetchUrl, { method: 'POST', body, headers, signal: controller.signal });
 				const payload = await response.json().catch(() => ({}));
+				if (response.status === 429 && payload.demoLimit && payload.reason === 'demo_rate_limit') {
+					setStatus('Demo rate limit, retrying', 'pending');
+					return;
+				}
 				if (!response.ok) throw new Error(payload.error || `Extraction request failed with ${response.status}`);
 
 				renderFieldCards(payload.answers || {}, Boolean(payload.truncated));

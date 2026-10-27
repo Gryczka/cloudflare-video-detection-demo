@@ -4,4 +4,7 @@
 <url><loc>https://video-detection.cloudflare.app/architecture</loc></url>
 <url><loc>https://video-detection.cloudflare.app/ppe</loc></url>
 <url><loc>https://video-detection.cloudflare.app/zone</loc></url>
+<url><loc>https://video-detection.cloudflare.app/decide</loc></url>
+<url><loc>https://video-detection.cloudflare.app/extract</loc></url>
+<url><loc>https://video-detection.cloudflare.app/extract-decide</loc></url>
 </urlset>

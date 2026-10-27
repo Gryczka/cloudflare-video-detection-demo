@@ -590,7 +590,7 @@ const watch: Recipe = {
 			criteria: IMAGE_POSITIONS,
 		},
 	},
-	plan(decide) {
+	plan(decide): ExtractPlan | Skip {
 		const kind = topChoice(decide?.timepiece);
 		if (!kind || kind === 'none') return { skip: 'Hold a watch or phone lock screen up to the camera.' };
 		if (pYes(decide?.readable) < 0.5) return { skip: 'Bring it closer and hold it steady.' };

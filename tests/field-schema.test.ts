@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { EXTRACT_PRESETS, MAX_FIELDS, normalizeFields } from '../lib/field-schema.ts';
+import { describe, it } from 'vitest';
+import { EXTRACT_PRESETS, MAX_FIELDS, normalizeFields } from '../src/lib/field-schema.ts';
 
 function expectError(fields: unknown, pattern: RegExp) {
 	const result = normalizeFields(fields);
@@ -10,8 +10,7 @@ function expectError(fields: unknown, pattern: RegExp) {
 
 function expectOk(fields: unknown) {
 	const result = normalizeFields(fields);
-	assert.equal(result.ok, true, result.ok ? '' : result.error);
-	if (!result.ok) throw new Error(result.error);
+	if (!result.ok) assert.fail(result.error);
 	return result.fields;
 }
 

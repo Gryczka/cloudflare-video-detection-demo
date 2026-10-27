@@ -20,11 +20,11 @@ import { runDailySpikeAlert, runMonthlyReport } from './lib/reporting';
  */
 export class BudgetCounter extends DurableObject<Env> {
 	async consume(
-		endpoint: 'detect' | 'ppe',
+		endpoint: 'detect' | 'ppe' | 'structured',
 		cap: number,
 		units = 1
 	): Promise<{ allowed: boolean; count: number; cap: number }> {
-		if (!['detect', 'ppe'].includes(endpoint) || !Number.isSafeInteger(cap) || cap < 1 || !Number.isSafeInteger(units) || units < 1) throw new Error('Invalid budget');
+		if (!['detect', 'ppe', 'structured'].includes(endpoint) || !Number.isSafeInteger(cap) || cap < 1 || !Number.isSafeInteger(units) || units < 1) throw new Error('Invalid budget');
 		return this.ctx.storage.transaction(async (storage) => {
 			const day = new Date().toISOString().slice(0, 10);
 			const key = `${day}:${endpoint}`;

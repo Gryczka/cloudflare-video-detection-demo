@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { handleDecide, PRESETS } from '../pages/api/decide.ts';
+import { describe, it } from 'vitest';
+import { handleDecide, PRESETS } from '../src/pages/api/decide.ts';
 
 type RecordedCall = {
 	model: string;
@@ -30,7 +30,7 @@ describe('POST /api/decide', () => {
 		assert.equal(response.status, 415);
 		assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
 		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.deepEqual(await response.json(), {
+		assert.deepEqual(await response.json<any>(), {
 			error: 'Send an application/json or image/* request body.',
 		});
 		assert.equal(calls.length, 0);
@@ -53,7 +53,7 @@ describe('POST /api/decide', () => {
 
 		assert.equal(response.status, 400);
 		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.deepEqual(await response.json(), { error: 'Image body is empty.' });
+		assert.deepEqual(await response.json<any>(), { error: 'Image body is empty.' });
 		assert.equal(calls.length, 0);
 	});
 
@@ -73,7 +73,7 @@ describe('POST /api/decide', () => {
 		const response = await handleDecide({ request, url: new URL(request.url) }, runAI);
 
 		assert.equal(response.status, 400);
-		assert.deepEqual(await response.json(), { error: 'Image body is empty.' });
+		assert.deepEqual(await response.json<any>(), { error: 'Image body is empty.' });
 		assert.equal(calls.length, 0);
 	});
 
@@ -131,7 +131,7 @@ describe('POST /api/decide', () => {
 		assert.equal(response.status, 200);
 		assert.equal(response.headers.get('cache-control'), 'no-store');
 
-		const body = (await response.json()) as Record<string, unknown>;
+		const body = (await response.json<any>()) as Record<string, unknown>;
 		assert.equal(body.model, '@cf/cloudflare/clef-flash');
 		assert.equal(body.preset, 'webcam');
 		assert.equal(body.state, 'Live webcam frame from a browser session.');
@@ -233,7 +233,7 @@ describe('POST /api/decide', () => {
 		const response = await handleDecide({ request }, runAI);
 
 		assert.equal(response.status, 200);
-		const body = (await response.json()) as Record<string, unknown>;
+		const body = (await response.json<any>()) as Record<string, unknown>;
 		assert.equal(body.model, '@cf/cloudflare/clef-flash');
 		assert.equal(body.preset, 'safety');
 		assert.equal(body.state, PRESETS.safety.state);
@@ -300,7 +300,7 @@ describe('POST /api/decide', () => {
 		const response = await handleDecide({ request }, runAI);
 
 		assert.equal(response.status, 200);
-		const body = (await response.json()) as Record<string, unknown>;
+		const body = (await response.json<any>()) as Record<string, unknown>;
 		assert.equal(body.model, '@cf/cloudflare/clef-flash');
 		assert.equal(body.preset, 'safety');
 		assert.equal(body.state, 'Custom operator check.');
@@ -360,7 +360,7 @@ describe('POST /api/decide', () => {
 		const response = await handleDecide({ request }, runAI);
 
 		assert.equal(response.status, 200);
-		const body = (await response.json()) as Record<string, unknown>;
+		const body = (await response.json<any>()) as Record<string, unknown>;
 		assert.equal(body.preset, 'safety');
 		assert.equal(body.state, PRESETS.safety.state);
 		assert.equal(calls.length, 1);
@@ -433,7 +433,7 @@ describe('POST /api/decide', () => {
 		const response = await handleDecide({ request }, runAI);
 
 		assert.equal(response.status, 200);
-		const body = (await response.json()) as Record<string, unknown>;
+		const body = (await response.json<any>()) as Record<string, unknown>;
 		assert.equal(body.model, '@cf/cloudflare/clef-flash');
 		assert.equal(body.preset, 'custom');
 		assert.equal(body.state, 'Custom multi-type inspection.');
@@ -616,7 +616,7 @@ describe('POST /api/decide', () => {
 			const response = await handleDecide({ request }, runAI);
 			assert.equal(response.status, 400, `Expected HTTP 400 for case: ${testCase.name}`);
 			assert.equal(response.headers.get('cache-control'), 'no-store');
-			const payload = (await response.json()) as { error?: string };
+			const payload = (await response.json<any>()) as { error?: string };
 			assert.equal(typeof payload.error, 'string', `Expected error string for case: ${testCase.name}`);
 			assert.match(
 				payload.error ?? '',
@@ -642,7 +642,7 @@ describe('POST /api/decide', () => {
 
 		assert.equal(response.status, 500);
 		assert.equal(response.headers.get('cache-control'), 'no-store');
-		assert.deepEqual(await response.json(), {
+		assert.deepEqual(await response.json<any>(), {
 			error: 'Upstream Clef Flash service unavailable',
 			model: '@cf/cloudflare/clef-flash',
 			preset: 'webcam',
@@ -652,8 +652,8 @@ describe('POST /api/decide', () => {
 
 describe('Decide emoji preset', () => {
 	it('is a valid schema with 70 emoji options whose descriptions lead with the emoji', async () => {
-		const { FACE_EMOJI } = await import('../lib/emoji-faces.ts');
-		const { PRESETS, normalizeQuestions } = await import('../pages/api/decide.ts');
+		const { FACE_EMOJI } = await import('../src/lib/emoji-faces.ts');
+		const { PRESETS, normalizeQuestions } = await import('../src/pages/api/decide.ts');
 		const result = normalizeQuestions(PRESETS.emoji.questions);
 		assert.equal(result.ok, true, result.ok ? '' : result.error);
 		const criteria = (PRESETS.emoji.questions.emoji as { criteria: Record<string, string> }).criteria;
@@ -687,20 +687,20 @@ describe('Decide emoji preset', () => {
 
 		const response = await send('?preset=emoji');
 		assert.equal(response.status, 200);
-		assert.equal((await response.json()).preset, 'emoji');
+		assert.equal((await response.json<any>()).preset, 'emoji');
 		assert.equal(calls.length, 1);
 		assert.deepEqual(Object.keys((calls[0].input as any).questions), ['face_visible', 'emoji']);
 
 		const fallback = await send('?preset=constructor');
-		assert.equal((await fallback.json()).preset, 'webcam');
+		assert.equal((await fallback.json<any>()).preset, 'webcam');
 		assert.deepEqual((calls[1].input as any).questions.gesture.type, 'choice');
 	});
 });
 
 describe('Decide bin preset (Which Bin?)', () => {
 	it('is one call of four questions; every option leads with an emoji', async () => {
-		const { BIN_OPTIONS } = await import('../lib/bins.ts');
-		const { PRESETS, normalizeQuestions } = await import('../pages/api/decide.ts');
+		const { BIN_OPTIONS } = await import('../src/lib/bins.ts');
+		const { PRESETS, normalizeQuestions } = await import('../src/pages/api/decide.ts');
 		const result = normalizeQuestions(PRESETS.bin.questions);
 		assert.equal(result.ok, true, result.ok ? '' : result.error);
 		assert.deepEqual(Object.keys(PRESETS.bin.questions), ['item_shown', 'item', 'main_bin', 'lid_bin']);
@@ -713,8 +713,8 @@ describe('Decide bin preset (Which Bin?)', () => {
 	});
 
 	it('maps each item’s parts to the main or lid answer, or a fixed rule', async () => {
-		const { BIN_OPTIONS } = await import('../lib/bins.ts');
-		const { PRESETS } = await import('../pages/api/decide.ts');
+		const { BIN_OPTIONS } = await import('../src/lib/bins.ts');
+		const { PRESETS } = await import('../src/pages/api/decide.ts');
 		const hero = PRESETS.bin.hero!;
 		assert.deepEqual(hero.parts!.coffee_cup, [
 			{ label: 'lid', id: 'lid_bin' },
@@ -744,7 +744,7 @@ describe('Decide bin preset (Which Bin?)', () => {
 			body: sampleImageBytes,
 		});
 		const response = await handleDecide({ request, url: new URL(request.url) }, runAI);
-		assert.equal((await response.json()).preset, 'bin');
+		assert.equal((await response.json<any>()).preset, 'bin');
 		assert.equal(calls.length, 1);
 		assert.match((calls[0].input as any).state, /typical US curbside rules/);
 	});
@@ -752,7 +752,7 @@ describe('Decide bin preset (Which Bin?)', () => {
 
 describe('Decide safety preset (Safety & Field)', () => {
 	it('states the site rule and rates against traffic-light levels that name what you can see', async () => {
-		const { normalizeQuestions } = await import('../pages/api/decide.ts');
+		const { normalizeQuestions } = await import('../src/pages/api/decide.ts');
 		const safety = PRESETS.safety;
 		assert.match(safety.state, /hardhat and a high-visibility vest/);
 		assert.equal(normalizeQuestions(safety.questions).ok, true);

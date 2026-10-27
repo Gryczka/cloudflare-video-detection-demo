@@ -1,5 +1,6 @@
 ---
 /** `/decide` — Structured multimodal decision view powered by `@cf/cloudflare/clef-flash`. */
+import DemoNotice from '../components/DemoNotice.astro';
 import DecideDemo from '../components/DecideDemo.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -29,6 +30,7 @@ const steps = [
 <Layout>
 	<Header />
 	<main>
+		<DemoNotice variant="structured" />
 		<Hero
 			kicker="Structured multimodal decisions on Workers AI"
 			title="Turn live video into calibrated probabilities"

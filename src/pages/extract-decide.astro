@@ -1,5 +1,6 @@
 ---
 /** `/extract-decide` — Extract + Decide recipes combining Clef Flash and Clairic. */
+import DemoNotice from '../components/DemoNotice.astro';
 import ExtractDecideDemo from '../components/ExtractDecideDemo.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -29,6 +30,7 @@ const steps = [
 <Layout>
 	<Header />
 	<main>
+		<DemoNotice variant="structured" />
 		<Hero
 			kicker="Clef Flash + Clairic on Workers AI"
 			title="Decide what it is, then measure it"

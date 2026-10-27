@@ -22,6 +22,7 @@ import {
 	json,
 	normalizeImageString,
 } from '../../lib/api-helpers.ts';
+import { guardStructured } from '../../lib/structured-guard.ts';
 import { BIN_RULES, binPartsByItem, binQuestions } from '../../lib/bins.ts';
 import { faceEmojiCriteria } from '../../lib/emoji-faces.ts';
 
@@ -580,4 +581,4 @@ export async function handleDecide(
 	}
 }
 
-export const POST: APIRoute = ({ request, url }) => handleDecide({ request, url });
+export const POST: APIRoute = ({ request, url }) => guardStructured('decide', request, url, handleDecide);

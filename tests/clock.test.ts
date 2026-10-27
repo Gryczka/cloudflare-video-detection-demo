@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import {
 	circularDistance,
 	compareToClock,
@@ -11,7 +11,7 @@ import {
 	readAnalog,
 	resolveHandAngle,
 	twelveFromCrown,
-} from '../lib/clock.ts';
+} from '../src/lib/clock.ts';
 
 /** Ideal hand angles for a time. */
 const angles = (h: number, m: number) => ({ minute: m * 6, hour: (h % 12) * 30 + m * 0.5 });

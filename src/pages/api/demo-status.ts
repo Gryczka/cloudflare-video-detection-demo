@@ -32,6 +32,11 @@ export const GET: APIRoute = () => {
 				perSessionPerMinute: DEMO_LIMITS.ppe.perSessionPerMinute,
 				dailyCap: DEMO_LIMITS.ppe.dailyCap,
 			},
+			structured: {
+				sampleMs: demoMode ? DEMO_LIMITS.structured.sampleMs : null,
+				perSessionPerMinute: DEMO_LIMITS.structured.perSessionPerMinute,
+				dailyCap: DEMO_LIMITS.structured.dailyCap,
+			},
 		}),
 		{
 			headers: {

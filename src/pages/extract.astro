@@ -1,5 +1,6 @@
 ---
 /** `/extract` — Structured multimodal extraction view powered by `@cf/cloudflare/clairic`. */
+import DemoNotice from '../components/DemoNotice.astro';
 import ExtractDemo from '../components/ExtractDemo.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -29,6 +30,7 @@ const steps = [
 <Layout>
 	<Header />
 	<main>
+		<DemoNotice variant="structured" />
 		<Hero
 			kicker="Structured multimodal extraction on Workers AI"
 			title="Turn live video into typed values"

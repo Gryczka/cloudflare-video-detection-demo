@@ -6,7 +6,10 @@
 import { env } from 'cloudflare:workers';
 import { DEMO_LIMITS } from './demo-limits';
 
-export type Endpoint = 'detect' | 'ppe';
+/** Rate-limit and daily-budget classes. */
+export type Quota = 'detect' | 'ppe' | 'structured';
+/** Analytics label for one public route. */
+export type Endpoint = 'detect' | 'ppe' | 'decide' | 'extract' | 'extract-decide';
 export type Outcome = 'success' | 'error' | 'rate_limited' | 'daily_cap';
 export class BudgetExhaustedError extends Error {}
 
@@ -42,12 +45,12 @@ export async function getSessionId(request: Request): Promise<{ sessionId: strin
 }
 
 /** Per-session rate limit. Returns true when the request is allowed. */
-export async function checkRateLimit(endpoint: Endpoint, sessionId: string, request: Request): Promise<boolean> {
-	const limiter = endpoint === 'detect' ? env.RL_DETECT : env.RL_PPE;
+export async function checkRateLimit(quota: Quota, sessionId: string, request: Request): Promise<boolean> {
+	const limiter = quota === 'detect' ? env.RL_DETECT : quota === 'ppe' ? env.RL_PPE : env.RL_STRUCTURED;
 	if (!limiter) throw new Error('Rate limiter missing');
 	const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-	if (!(await limiter.limit({ key: `${endpoint}:ip:${ip}` })).success) return false;
-	const { success } = await limiter.limit({ key: `${endpoint}:${sessionId}` });
+	if (!(await limiter.limit({ key: `${quota}:ip:${ip}` })).success) return false;
+	const { success } = await limiter.limit({ key: `${quota}:${sessionId}` });
 	return success;
 }
 
@@ -56,17 +59,19 @@ export async function checkRateLimit(endpoint: Endpoint, sessionId: string, requ
  * BudgetCounter Durable Object instance so the per-UTC-day ceiling is exact and
  * global. Returns true when the request is within budget.
  */
-export async function checkDailyBudget(endpoint: Endpoint, units = 1): Promise<boolean> {
+export async function checkDailyBudget(quota: Quota, units = 1): Promise<boolean> {
 	if (!env.BUDGET) throw new Error('Budget binding missing');
 	const vars = env as unknown as Record<string, string | undefined>;
 	const cap =
-		endpoint === 'detect'
+		quota === 'detect'
 			? Number(vars.DEMO_DETECT_DAILY_CAP ?? DEMO_LIMITS.detect.dailyCap)
-			: Number(vars.DEMO_PPE_DAILY_CAP ?? DEMO_LIMITS.ppe.dailyCap);
+			: quota === 'ppe'
+				? Number(vars.DEMO_PPE_DAILY_CAP ?? DEMO_LIMITS.ppe.dailyCap)
+				: Number(vars.DEMO_STRUCTURED_DAILY_CAP ?? DEMO_LIMITS.structured.dailyCap);
 	if (!Number.isSafeInteger(cap) || cap < 1 || !Number.isSafeInteger(units) || units < 1) throw new Error('Invalid budget configuration');
 
 	const stub = env.BUDGET.get(env.BUDGET.idFromName('global'));
-	const result = await stub.consume(endpoint, cap, units);
+	const result = await stub.consume(quota, cap, units);
 	return result.allowed;
 }
 

@@ -32,6 +32,18 @@ export const DEMO_LIMITS = {
 		maxPeople: 4,
 		selfHostMaxPeople: 12,
 	},
+	structured: {
+		/** Decide, Extract and Extract + Decide requests per session or IP per 60s (matches RL_STRUCTURED). */
+		perSessionPerMinute: 30,
+		/** Hard global Clef Flash + Clairic provider calls per UTC day (matches DEMO_STRUCTURED_DAILY_CAP). */
+		dailyCap: 10_000,
+		/** Public sampling interval; self-hosted views keep their faster defaults. */
+		sampleMs: 3_000,
+		/** Non-image JSON (state, questions, fields, settings) accepted per public request. */
+		maxSchemaBytes: 16 * 1024,
+		/** Longest custom `state` accepted per public request. */
+		maxStateChars: 2_000,
+	},
 } as const;
 
 export const SELF_HOST_FALLBACK_URL =

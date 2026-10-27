@@ -22,6 +22,7 @@ import {
 	json,
 	normalizeImageString,
 } from '../../lib/api-helpers.ts';
+import { guardStructured } from '../../lib/structured-guard.ts';
 import {
 	asExtractPresetKey,
 	DEFAULT_EXTRACT_PRESET,
@@ -151,4 +152,4 @@ export async function handleExtract(
 	}
 }
 
-export const POST: APIRoute = ({ request, url }) => handleExtract({ request, url });
+export const POST: APIRoute = ({ request, url }) => guardStructured('extract', request, url, handleExtract);

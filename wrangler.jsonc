@@ -27,11 +27,11 @@
 
 	// --- Open public demo hardening (see src/lib/demo-limits.ts) ---
 
-	// Per-session rate limits. The `limit()` calls are keyed on a per-browser
-	// session id, NOT IP. Periods must be 10 or 60 seconds. Two separate
-	// namespaces so the cheap detector and the expensive vision model have
-	// independent budgets. These are demo guardrails only and are bypassed
-	// entirely when PUBLIC_DEMO_MODE !== "true".
+	// Per-session and per-IP rate limits, keyed on a signed browser session id
+	// and the connecting IP. Periods must be 10 or 60 seconds. Separate
+	// namespaces give the cheap detector, the per-person PPE evaluator and the
+	// structured Decide / Extract views independent budgets. These are demo
+	// guardrails only and are bypassed entirely when PUBLIC_DEMO_MODE is "false".
 	"ratelimits": [
 		{
 			"name": "RL_DETECT",
@@ -42,6 +42,12 @@
 			"name": "RL_PPE",
 			"namespace_id": "2002",
 			"simple": { "limit": 6, "period": 60 }
+		},
+		{
+			// Decide, Extract and Extract + Decide (Clef Flash / Clairic).
+			"name": "RL_STRUCTURED",
+			"namespace_id": "2003",
+			"simple": { "limit": 30, "period": 60 }
 		}
 	],
 
@@ -91,6 +97,8 @@
 		// Hard global per-UTC-day inference ceilings (enforced by BudgetCounter).
 		"DEMO_DETECT_DAILY_CAP": "50000",
 		"DEMO_PPE_DAILY_CAP": "2000",
+		// Clef Flash + Clairic provider calls across /decide, /extract and /extract-decide.
+		"DEMO_STRUCTURED_DAILY_CAP": "10000",
 
 		// Email reporting thresholds (total inferences).
 		"USAGE_ALERT_THRESHOLD": "250000",

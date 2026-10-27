@@ -17,6 +17,8 @@ export default defineConfig({
     ...(process.env.GARDEN_PRODUCTION_PREFLIGHT === '1'
       ? { configPath: './wrangler.production-preflight.jsonc' }
       : {}),
-    remoteBindings: true
+    // `npm run build` sets CLOUDFLARE_VITE_FORCE_LOCAL=true so builds never
+    // open a remote proxy session or need Cloudflare credentials.
+    remoteBindings: process.env.CLOUDFLARE_VITE_FORCE_LOCAL !== 'true'
   })
 });
