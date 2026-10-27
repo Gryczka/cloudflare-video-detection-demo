@@ -21,22 +21,26 @@ import { runDailySpikeAlert, runMonthlyReport } from './lib/reporting';
 export class BudgetCounter extends DurableObject<Env> {
 	async consume(
 		endpoint: 'detect' | 'ppe',
-		cap: number
+		cap: number,
+		units = 1
 	): Promise<{ allowed: boolean; count: number; cap: number }> {
-		const day = new Date().toISOString().slice(0, 10); // UTC YYYY-MM-DD
-		const key = `${day}:${endpoint}`;
-		const current = (await this.ctx.storage.get<number>(key)) ?? 0;
-		if (current >= cap) {
-			return { allowed: false, count: current, cap };
-		}
-		const next = current + 1;
-		await this.ctx.storage.put(key, next);
-		return { allowed: true, count: next, cap };
+		if (!['detect', 'ppe'].includes(endpoint) || !Number.isSafeInteger(cap) || cap < 1 || !Number.isSafeInteger(units) || units < 1) throw new Error('Invalid budget');
+		return this.ctx.storage.transaction(async (storage) => {
+			const day = new Date().toISOString().slice(0, 10);
+			const key = `${day}:${endpoint}`;
+			const current = (await storage.get<number>(key)) ?? 0;
+			if (current + units > cap) return { allowed: false, count: current, cap };
+			const next = current + units;
+			await storage.put(key, next);
+			return { allowed: true, count: next, cap };
+		});
 	}
 }
 
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
+		// No public image transformation API: camera inference uses bounded .info only.
+		if (new URL(request.url).pathname === '/_image') return new Response('Not Found', { status: 404 });
 		return handle(request, env, ctx);
 	},
 

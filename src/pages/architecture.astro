@@ -1,5 +1,6 @@
 ---
 import ArchitectureDiagram from '../components/ArchitectureDiagram.astro';
+import DetectorNotice from '../components/DetectorNotice.astro';
 import FlowBreakdown from '../components/FlowBreakdown.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -12,7 +13,7 @@ const steps = [
 	{
 		accent: 'compute',
 		title: 'Push expensive work to Workers AI',
-		body: 'DETR and the selectable vision models run behind an AI binding while the browser keeps capture and overlay state lightweight.',
+		body: 'PPE vision and legacy DETR run behind an AI binding with separate attempt caps; the browser keeps capture and overlay state.',
 	},
 	{
 		accent: 'ai',
@@ -33,10 +34,11 @@ const ppeDaily = DEMO_LIMITS.ppe.dailyCap.toLocaleString('en-US');
 <Layout>
 	<Header />
 	<main>
+		<DetectorNotice />
 		<Hero
 			kicker="Reference architecture"
 			title="From camera to Workers AI and back"
-			subtitle="A static map of how this demo pushes frames to Cloudflare, runs DETR and vision models on Workers AI, and renders results back over the live video."
+			subtitle="Detection and on-demand PPE use bounded images, rate limits and daily provider-attempt quotas. The legacy DETR binding served a synthetic availability probe despite catalog omission."
 			model="Astro · Workers · Workers AI · Rate limiting"
 			meta="open public demo · cost-bounded"
 			cta={{ label: 'See the architecture', href: '#architecture' }}

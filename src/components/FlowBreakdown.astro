@@ -15,7 +15,7 @@
 			<div class="flow-pills" aria-label="Live detection flow">
 				<span>camera</span><b>→</b><span>/api/detect</span><b>→</b><span>DETR</span><b>→</b><span>overlay</span>
 			</div>
-			<p>One DETR inference per sampled frame. Bounding boxes render directly over the live feed.</p>
+			<p>One guarded legacy DETR call per sampled frame. Availability was verified separately from detection quality.</p>
 		</article>
 
 		<article class="flow-card corner-card zone-card scroll-reveal">
@@ -39,10 +39,9 @@
 				<h3>PPE monitor</h3>
 			</div>
 			<div class="flow-pills stacked" aria-label="PPE monitor flow">
-				<div><span>camera</span><b>→</b><span>/api/detect</span><b>→</b><span>DETR</span></div>
 				<div><span>camera</span><b>→</b><span>/api/ppe</span><b>→</b><span>vision LLM</span></div>
 			</div>
-			<p>Fast boxes stay responsive while a selectable vision model checks headwear on demand (or on a loop when self-hosted).</p>
+			<p>A selectable vision model checks headwear on demand (or on a loop when explicitly self-hosted). Assessments are independent of the separate person-tracking loop.</p>
 		</article>
 	</div>
 </section>

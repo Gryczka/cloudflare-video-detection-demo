@@ -1,12 +1,20 @@
+---
+import { DETECTOR_STATUS } from '../lib/detector-status';
+import { DEFAULT_EVALUATOR, EVALUATORS, QUESTION_PRESETS } from '../lib/visual-evaluation';
+
+const defaultEvaluator = EVALUATORS[DEFAULT_EVALUATOR];
+const clientConfig = JSON.stringify({ defaultEvaluator: DEFAULT_EVALUATOR, evaluators: EVALUATORS, presets: QUESTION_PRESETS }).replace(/</g, '\\u003c');
+---
 <section id="demo" class="demo-section container scroll-reveal" aria-labelledby="ppe-title">
-	<div class="demo-card corner-card" data-ppe-demo>
+	<div class="demo-card corner-card" data-ppe-demo data-detector-available={String(DETECTOR_STATUS.available)}>
+		<script type="application/json" data-ppe-config set:html={clientConfig}></script>
 		<span class="corner-top-right"></span>
 		<span class="corner-bottom-left"></span>
 
 		<div class="demo-header">
 			<div>
-				<p class="eyebrow">Construction safety analytics</p>
-				<h2 id="ppe-title">Detect missing headwear</h2>
+				<p class="eyebrow">Per-person visual evaluation</p>
+				<h2 id="ppe-title">Evaluate people in live video</h2>
 			</div>
 			<div class="status-badge" aria-live="polite">
 				<span class="status-dot" aria-hidden="true"></span>
@@ -14,15 +22,16 @@
 			</div>
 		</div>
 
-		<div class="model-selector" role="group" aria-label="Vision model selector">
-			<button class="model-button active" type="button" data-model-button data-model="llama">Llama Vision</button>
-			<button class="model-button" type="button" data-model-button data-model="llava">LLaVA</button>
-			<button class="model-button" type="button" data-model-button data-model="gemma">Gemma 4</button>
+		<div class="model-selector" role="group" aria-label="Visual evaluator selector">
+			{Object.entries(EVALUATORS).map(([key, evaluator]) => (
+				<button class:list={['model-button', { active: key === DEFAULT_EVALUATOR }]} type="button" data-model-button data-model={key} aria-pressed={String(key === DEFAULT_EVALUATOR)}>
+					{evaluator.label}
+				</button>
+			))}
 		</div>
-		<div class="target-selector" role="group" aria-label="Required headwear selector">
-			<span class="selector-label">Check for</span>
-			<button class="target-button active" type="button" data-target-button data-target="hardhat">Hardhat</button>
-			<button class="target-button" type="button" data-target-button data-target="baseball-cap">Baseball cap</button>
+		<div class="evaluator-guide" data-evaluator-guide>
+			<span class="guide-badge" data-evaluator-badge>{defaultEvaluator.badge}</span>
+			<p><strong data-evaluator-strength>{defaultEvaluator.strength}</strong> <span data-evaluator-tradeoff>{defaultEvaluator.tradeoff}</span></p>
 		</div>
 
 		<div class="demo-grid">
@@ -34,47 +43,74 @@
 						<div class="camera-icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3Zm0 2.13L18 6.4V11c0 4.55-2.9 8.55-6 9.87C8.9 19.55 6 15.55 6 11V6.4l6-2.27Zm-2 5.62h4v2h-4v-2Zm-1 4h6v2H9v-2Z"></path></svg>
 						</div>
-						<p data-empty-title>Start the camera to assess hardhat compliance with Workers AI.</p>
-						<span data-empty-copy>DETR tracks people quickly; the selected vision model checks hardhats every few seconds.</span>
+						<p data-empty-title>Start the camera to evaluate each visible person.</p>
+						<span data-empty-copy>Each detected person is cropped and evaluated independently.</span>
 					</div>
 				</div>
 
 				<canvas id="ppe-capture-buffer" width="640" height="360" hidden></canvas>
+				<canvas id="ppe-crop-buffer" width="384" height="384" hidden></canvas>
 
-				<div class="controls" aria-label="PPE monitor controls">
+				<div class="controls" aria-label="Visual evaluation controls">
 					<button class="control-button primary" type="button" data-start-button>Start camera</button>
-					<button class="control-button analyze" type="button" data-analyze-button hidden disabled>Analyze frame</button>
+					<button class="control-button analyze" type="button" data-analyze-button disabled>Analyze frame</button>
+					<button class="control-button outline continuous-button" type="button" data-continuous-button aria-pressed="false" disabled>Evaluate continuously</button>
 					<button class="control-button ghost" type="button" data-pause-button disabled>Pause stream</button>
 					<button class="control-button outline" type="button" data-switch-button disabled>Switch camera</button>
 				</div>
+				<p class="cadence-note" data-cadence-note>Continuous mode waits for each result before scheduling the next frame.</p>
 
 				<div class="error-panel" data-error-panel hidden role="alert"></div>
+
+				<details class="question-editor" open>
+					<summary>
+						<span>
+							<span class="eyebrow">Evaluation instructions</span>
+							<strong>Questions used for every person</strong>
+						</span>
+						<span class="question-count" data-question-count>0 questions</span>
+					</summary>
+					<div class="editor-toolbar">
+						<label>
+							<span>Preset</span>
+							<select data-preset-select>
+								{Object.entries(QUESTION_PRESETS).map(([key, preset]) => <option value={key}>{preset.label}</option>)}
+							</select>
+						</label>
+						<button class="mini-button" type="button" data-add-question>Add question</button>
+						<button class="mini-button" type="button" data-reset-questions>Reset preset</button>
+						<button class="mini-button primary-mini" type="button" data-apply-questions>Apply questions</button>
+					</div>
+					<p class="editor-help">The first question drives the overlay label. Alerts mark people that need attention.</p>
+					<div class="question-list" data-question-list></div>
+					<p class="question-error" data-question-error hidden role="alert"></p>
+				</details>
 			</div>
 
 			<aside class="assessment-panel" aria-labelledby="ppe-assessment-title">
 				<div class="panel-heading">
 					<div>
-						<p class="eyebrow">PPE assessment</p>
+						<p class="eyebrow">Person results</p>
 						<h3 id="ppe-assessment-title" data-assessment-title>Hardhat status</h3>
 					</div>
-					<span class="threshold" data-active-model>@cf/meta/llama-3.2-11b-vision-instruct</span>
+					<span class="threshold" data-active-model>{defaultEvaluator.model}</span>
 				</div>
 
 				<div class="assessment-summary" data-assessment-summary>
-					<p>No PPE assessment yet.</p>
+					<p>No evaluation yet.</p>
 				</div>
 
 				<ul class="event-log" data-event-log aria-live="polite">
-					<li class="placeholder">Violations will appear here.</li>
+					<li class="placeholder">Changes in person-level results appear here.</li>
 				</ul>
 			</aside>
 		</div>
 
-		<div class="stats-grid" aria-label="PPE monitor metrics">
-			<div class="stat-card"><span>People boxes</span><strong data-stat-persons>0</strong></div>
-			<div class="stat-card"><span data-compliant-label>With hardhat</span><strong data-stat-compliant>-</strong></div>
-			<div class="stat-card"><span data-violation-label>Missing hardhat</span><strong data-stat-violations>-</strong></div>
-			<div class="stat-card"><span>PPE latency</span><strong data-stat-ppe-latency>-</strong></div>
+		<div class="stats-grid" aria-label="Visual evaluation metrics">
+			<div class="stat-card"><span>People boxes</span><strong data-stat-persons>{DETECTOR_STATUS.available ? '0' : 'Frame'}</strong></div>
+			<div class="stat-card"><span data-compliant-label>Clear</span><strong data-stat-compliant>-</strong></div>
+			<div class="stat-card"><span data-violation-label>Flagged</span><strong data-stat-violations>-</strong></div>
+			<div class="stat-card"><span>Eval latency</span><strong data-stat-ppe-latency>-</strong></div>
 			<div class="stat-card"><span>Last check</span><strong data-stat-last-check>-</strong></div>
 			<div class="stat-card"><span>Frame latency</span><strong data-stat-detect-latency>-</strong></div>
 		</div>
@@ -85,83 +121,112 @@
 	(() => {
 		const root = document.querySelector('[data-ppe-demo]');
 		if (!root) return;
-
+		const detectorAvailable = root.dataset.detectorAvailable === 'true';
+		const config = parseConfig(root.querySelector('[data-ppe-config]')?.textContent);
+		const evaluators = config.evaluators || {};
+		const presets = config.presets || {};
+		const fallbackQuestions = [{ id: 'matches_condition', label: 'Condition', type: 'noul', instructions: 'Does this person match the condition you want to monitor?', alert: 'yes' }];
+		const storageKey = 'vdd-visual-questions-v1';
 		const sampleMs = 1000;
-		const ppeMs = 3000;
 		const minScore = 0.55;
 		const captureWidth = 640;
 		const captureHeight = 360;
-		const models = {
-			llama: '@cf/meta/llama-3.2-11b-vision-instruct',
-			llava: '@cf/llava-hf/llava-1.5-7b-hf',
-			gemma: '@cf/google/gemma-4-26b-a4b-it',
-		};
-		const targets = {
-			'hardhat': {
-				label: 'hardhat',
-				plural: 'hardhats',
-				statusLabel: 'Hardhat',
-				display: 'Hardhat',
-			},
-			'baseball-cap': {
-				label: 'baseball cap',
-				plural: 'baseball caps',
-				statusLabel: 'Cap',
-				display: 'Baseball cap',
-			},
-		};
+		const cropMaxSide = 384;
+		const cropMinSide = 96;
+		const cropPadding = 0.15;
+		const questionIdPattern = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+		const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 
 		const refs = {
 			video: root.querySelector('#ppe-camera-video'),
 			overlay: root.querySelector('#ppe-overlay-canvas'),
 			buffer: root.querySelector('#ppe-capture-buffer'),
+			crop: root.querySelector('#ppe-crop-buffer'),
 			stage: root.querySelector('[data-video-stage]'),
 			empty: root.querySelector('[data-empty-state]'),
 			statusText: root.querySelector('[data-status-text]'),
 			startButton: root.querySelector('[data-start-button]'),
 			analyzeButton: root.querySelector('[data-analyze-button]'),
+			continuousButton: root.querySelector('[data-continuous-button]'),
 			pauseButton: root.querySelector('[data-pause-button]'),
 			switchButton: root.querySelector('[data-switch-button]'),
 			errorPanel: root.querySelector('[data-error-panel]'),
 			modelButtons: root.querySelectorAll('[data-model-button]'),
-			targetButtons: root.querySelectorAll('[data-target-button]'),
 			activeModel: root.querySelector('[data-active-model]'),
+			evaluatorBadge: root.querySelector('[data-evaluator-badge]'),
+			evaluatorStrength: root.querySelector('[data-evaluator-strength]'),
+			evaluatorTradeoff: root.querySelector('[data-evaluator-tradeoff]'),
 			assessmentTitle: root.querySelector('[data-assessment-title]'),
 			emptyTitle: root.querySelector('[data-empty-title]'),
 			emptyCopy: root.querySelector('[data-empty-copy]'),
+			cadenceNote: root.querySelector('[data-cadence-note]'),
 			summary: root.querySelector('[data-assessment-summary]'),
 			eventLog: root.querySelector('[data-event-log]'),
 			persons: root.querySelector('[data-stat-persons]'),
-			compliantLabel: root.querySelector('[data-compliant-label]'),
-			violationLabel: root.querySelector('[data-violation-label]'),
 			compliant: root.querySelector('[data-stat-compliant]'),
 			violations: root.querySelector('[data-stat-violations]'),
 			ppeLatency: root.querySelector('[data-stat-ppe-latency]'),
 			lastCheck: root.querySelector('[data-stat-last-check]'),
 			detectLatency: root.querySelector('[data-stat-detect-latency]'),
+			presetSelect: root.querySelector('[data-preset-select]'),
+			addQuestion: root.querySelector('[data-add-question]'),
+			resetQuestions: root.querySelector('[data-reset-questions]'),
+			applyQuestions: root.querySelector('[data-apply-questions]'),
+			questionList: root.querySelector('[data-question-list]'),
+			questionError: root.querySelector('[data-question-error]'),
+			questionCount: root.querySelector('[data-question-count]'),
 		};
 
 		let stream = null;
 		let detectionInterval = null;
-		let ppeInterval = null;
 		let ageInterval = null;
+		let continuousTimer = null;
 		let detectInFlight = null;
 		let ppeInFlight = null;
 		let facingMode = 'environment';
-		// Safe default: treat as demo (manual single-shot) until /api/demo-status
-		// confirms otherwise, so we never auto-loop the expensive vision model.
-		let ppeManual = true;
-		let selectedModel = 'llama';
-		let selectedTarget = 'hardhat';
-		let people = [];
-		let lastAssessment = null;
+		let demoMode = true;
+		let continuousEnabled = false;
+		let continuousTouched = false;
+		let continuousMs = 10000;
+		let maxPeople = 4;
+		let selectedModel = evaluators[config.defaultEvaluator] ? config.defaultEvaluator : 'clef-flash';
+		let presetKey = presets.hardhat ? 'hardhat' : Object.keys(presets)[0] || 'custom';
+		let questions = loadQuestions();
+		let draftQuestions = clone(questions);
+		let tracks = [];
+		let nextTrackNumber = 1;
+		let evaluations = new Map();
+		let previousStatuses = new Map();
 		let lastAssessmentAt = null;
-		let lastViolationCount = 0;
-		let lastEventAt = 0;
+		let lastSkipped = 0;
 		let events = [];
 
 		const overlayContext = refs.overlay.getContext('2d');
 		const bufferContext = refs.buffer.getContext('2d', { willReadFrequently: false });
+		const cropContext = refs.crop.getContext('2d', { willReadFrequently: false });
+
+		function parseConfig(text) {
+			try { return JSON.parse(text || '{}'); } catch { return {}; }
+		}
+
+		function clone(value) {
+			return JSON.parse(JSON.stringify(value));
+		}
+
+		function loadQuestions() {
+			try {
+				const saved = JSON.parse(storage?.getItem(storageKey) || 'null');
+				if (saved && Array.isArray(saved.questions) && !validateQuestions(saved.questions)) {
+					if (presets[saved.preset]) presetKey = saved.preset;
+					return saved.questions;
+				}
+			} catch {}
+			return clone(presets[presetKey]?.questions || fallbackQuestions);
+		}
+
+		function saveQuestions() {
+			try { storage?.setItem(storageKey, JSON.stringify({ preset: presetKey, questions })); } catch {}
+		}
 
 		function setStatus(text, state) {
 			refs.statusText.textContent = text;
@@ -185,19 +250,18 @@
 			const msg = (body && body.error) || 'Open demo limit reached.';
 			refs.errorPanel.hidden = false;
 			refs.errorPanel.classList.add('is-demo-limit');
-			refs.errorPanel.innerHTML =
-				escapeHtml(msg) +
-				(url ? ` <a href="${escapeHtml(url)}" target="_blank" rel="noopener">Run your own →</a>` : '');
+			refs.errorPanel.innerHTML = escapeHtml(msg) + (url ? ` <a href="${escapeHtml(url)}" target="_blank" rel="noopener">Run your own →</a>` : '');
 			setStatus('Demo limit', 'idle');
 		}
 
-		function configureMode() {
-			refs.analyzeButton.hidden = !ppeManual;
-			updateTargetCopy();
-			if (!ppeManual && stream && !ppeInterval) {
-				captureAndAssessPPE();
-				ppeInterval = window.setInterval(captureAndAssessPPE, ppeMs);
-			}
+		function configureMode(status) {
+			demoMode = status?.demoMode !== false;
+			continuousMs = Math.max(1000, Number(status?.ppe?.continuousMs) || (demoMode ? 10000 : 3000));
+			maxPeople = Math.max(1, Number(status?.ppe?.maxPeople) || (demoMode ? 4 : 12));
+			if (!continuousTouched) continuousEnabled = !demoMode;
+			updateContinuousButton();
+			updateCopy();
+			if (stream && continuousEnabled) scheduleEvaluation(0);
 		}
 
 		function sizeCanvases() {
@@ -223,16 +287,14 @@
 			setStatus('Requesting camera', 'pending');
 			refs.startButton.disabled = true;
 			try {
-				stream = await navigator.mediaDevices.getUserMedia({
-					audio: false,
-					video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-				});
+				stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } } });
 				refs.video.srcObject = stream;
 				await refs.video.play();
 				refs.empty.hidden = true;
 				refs.pauseButton.disabled = false;
 				refs.switchButton.disabled = false;
 				refs.analyzeButton.disabled = false;
+				refs.continuousButton.disabled = false;
 				sizeCanvases();
 				setStatus('Scanning', 'streaming');
 				startLoops();
@@ -247,41 +309,71 @@
 			if (stream) for (const track of stream.getTracks()) track.stop();
 			stream = null;
 			refs.video.srcObject = null;
-			people = [];
+			tracks = [];
+			evaluations.clear();
+			previousStatuses.clear();
 			refs.empty.hidden = false;
 			refs.startButton.disabled = false;
 			refs.pauseButton.disabled = true;
 			refs.switchButton.disabled = true;
 			refs.analyzeButton.disabled = true;
+			refs.continuousButton.disabled = true;
 			setStatus('Paused', 'idle');
+			renderAssessment();
 			renderOverlay();
 		}
 
 		function startLoops() {
-			if (!detectionInterval) {
+			if (detectorAvailable && !detectionInterval) {
 				captureAndDetect();
 				detectionInterval = window.setInterval(captureAndDetect, sampleMs);
 			}
-			// In demo mode the expensive vision model runs only on demand
-			// (the "Analyze frame" button), never on a continuous loop.
-			if (!ppeManual && !ppeInterval) {
-				captureAndAssessPPE();
-				ppeInterval = window.setInterval(captureAndAssessPPE, ppeMs);
-			}
+			if (continuousEnabled) scheduleEvaluation(0);
 			if (!ageInterval) ageInterval = window.setInterval(updateAssessmentAge, 1000);
 		}
 
 		function stopLoops() {
 			if (detectionInterval) window.clearInterval(detectionInterval);
-			if (ppeInterval) window.clearInterval(ppeInterval);
 			if (ageInterval) window.clearInterval(ageInterval);
+			if (continuousTimer) window.clearTimeout(continuousTimer);
 			detectionInterval = null;
-			ppeInterval = null;
 			ageInterval = null;
+			continuousTimer = null;
 			if (detectInFlight) detectInFlight.abort();
 			if (ppeInFlight) ppeInFlight.abort();
 			detectInFlight = null;
 			ppeInFlight = null;
+		}
+
+		function scheduleEvaluation(delay) {
+			if (!continuousEnabled || !stream || continuousTimer) return;
+			continuousTimer = window.setTimeout(async () => {
+				continuousTimer = null;
+				await captureAndEvaluate();
+				if (continuousEnabled && stream) scheduleEvaluation(continuousMs);
+			}, delay);
+		}
+
+		function setContinuous(enabled) {
+			continuousTouched = true;
+			continuousEnabled = enabled;
+			if (!enabled && continuousTimer) {
+				window.clearTimeout(continuousTimer);
+				continuousTimer = null;
+			}
+			updateContinuousButton();
+			updateCopy();
+			if (enabled && stream) scheduleEvaluation(0);
+		}
+
+		function stopContinuous() {
+			if (continuousEnabled) setContinuous(false);
+		}
+
+		function updateContinuousButton() {
+			refs.continuousButton.setAttribute?.('aria-pressed', String(continuousEnabled));
+			refs.continuousButton.classList.toggle?.('active', continuousEnabled);
+			refs.continuousButton.textContent = continuousEnabled ? 'Stop continuous' : 'Evaluate continuously';
 		}
 
 		async function switchCamera() {
@@ -299,39 +391,42 @@
 
 		async function captureBlob() {
 			if (!drawCurrentFrame()) return null;
-			return await new Promise((resolve) => refs.buffer.toBlob(resolve, 'image/jpeg', 0.7));
+			return await new Promise((resolve) => refs.buffer.toBlob(resolve, 'image/jpeg', 0.72));
+		}
+
+		async function requestDetections(blob, signal) {
+			const started = performance.now();
+			const response = await fetch('/api/detect', { method: 'POST', body: blob, headers: { 'content-type': 'image/jpeg' }, signal });
+			const body = await response.json().catch(() => ({}));
+			if (!response.ok) {
+				if (body && body.demoLimit) {
+					showDemoLimit(body);
+					return null;
+				}
+				throw new Error(body.error || 'Person detection failed.');
+			}
+			refs.detectLatency.textContent = `${Math.round(performance.now() - started)} ms`;
+			return (Array.isArray(body.detections) ? body.detections : [])
+				.map(normalizeDetection)
+				.filter(Boolean)
+				.filter((detection) => detection.label.toLowerCase() === 'person' && detection.score >= minScore);
 		}
 
 		async function captureAndDetect() {
-			if (!stream || detectInFlight) return;
+			if (!detectorAvailable || !stream || detectInFlight || ppeInFlight) return;
 			const blob = await captureBlob();
 			if (!blob) return;
 			const controller = new AbortController();
 			detectInFlight = controller;
-			const started = performance.now();
 			try {
-				const response = await fetch('/api/detect', {
-					method: 'POST',
-					body: blob,
-					headers: { 'content-type': 'image/jpeg' },
-					signal: controller.signal,
-				});
-				if (!response.ok) {
-					const body = await response.json().catch(() => ({}));
-					if (body && body.demoLimit) {
-						showDemoLimit(body);
-						if (body.reason === 'demo_daily_cap') stopLoops();
-						return;
-					}
-					throw new Error(body.error || 'Person detection failed.');
+				const detections = await requestDetections(blob, controller.signal);
+				if (detections === null) {
+					if (detectionInterval) window.clearInterval(detectionInterval);
+					detectionInterval = null;
+					return;
 				}
-				const payload = await response.json();
-				people = (Array.isArray(payload.detections) ? payload.detections : [])
-					.map(normalizeDetection)
-					.filter(Boolean)
-					.filter((d) => d.label.toLowerCase() === 'person' && d.score >= minScore);
-				refs.persons.textContent = String(people.length);
-				refs.detectLatency.textContent = `${Math.round(performance.now() - started)} ms`;
+				updateTracks(detections);
+				renderAssessment();
 				renderOverlay();
 			} catch (error) {
 				if (error?.name !== 'AbortError') setError(error?.message || 'Person detection failed.');
@@ -340,79 +435,169 @@
 			}
 		}
 
-		async function captureAndAssessPPE() {
+		async function captureAndEvaluate() {
 			if (!stream || ppeInFlight) return;
-			const blob = await captureBlob();
-			if (!blob) return;
+			clearError();
 			const controller = new AbortController();
 			ppeInFlight = controller;
-			setStatus('Assessing PPE', 'detecting');
+			setStatus('Evaluating people', 'detecting');
+			renderOverlay();
 			try {
-				const response = await fetch(`/api/ppe?model=${encodeURIComponent(selectedModel)}&target=${encodeURIComponent(selectedTarget)}`, {
+				const blob = detectorAvailable ? await captureBlob() : (drawCurrentFrame() ? true : null);
+				if (!blob) return;
+				let targets;
+				if (detectorAvailable) {
+					const detections = await requestDetections(blob, controller.signal);
+					if (detections === null) {
+						stopContinuous();
+						return;
+					}
+					updateTracks(detections);
+					const visible = tracks.filter((track) => track.missed === 0).sort((a, b) => boxArea(b.box) - boxArea(a.box));
+					lastSkipped = Math.max(0, visible.length - maxPeople);
+					targets = visible.slice(0, maxPeople);
+				} else {
+					const frameTrack = { id: 'frame', number: 1, box: { xmin: 0, ymin: 0, xmax: captureWidth, ymax: captureHeight }, score: 1, missed: 0 };
+					tracks = [frameTrack];
+					lastSkipped = 0;
+					targets = [frameTrack];
+					refs.persons.textContent = 'Frame';
+				}
+
+				if (!targets.length) {
+					evaluations.clear();
+					lastAssessmentAt = Date.now();
+					renderAssessment();
+					renderOverlay();
+					setStatus('No people', 'streaming');
+					return;
+				}
+
+				const people = targets.map((track) => ({ id: track.id, box: track.box, image: cropDataUrl(track.box) }));
+				const response = await fetch('/api/ppe', {
 					method: 'POST',
-					body: blob,
-					headers: { 'content-type': 'image/jpeg' },
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ evaluator: selectedModel, questions, people }),
 					signal: controller.signal,
 				});
-				const payload = await response.json();
+				const payload = await response.json().catch(() => ({}));
 				if (!response.ok) {
 					if (payload && payload.demoLimit) {
 						showDemoLimit(payload);
-						if (payload.reason === 'demo_daily_cap' && ppeInterval) {
-							window.clearInterval(ppeInterval);
-							ppeInterval = null;
-						}
+						stopContinuous();
 						return;
 					}
-					throw new Error(payload.error || 'PPE assessment failed.');
+					throw new Error(payload.error || 'Visual evaluation failed.');
 				}
-				lastAssessment = payload.assessment;
+				const results = Array.isArray(payload.people) ? payload.people : [];
+				for (const result of results) evaluations.set(result.id, result);
+				updateEvents(results);
 				lastAssessmentAt = Date.now();
 				refs.ppeLatency.textContent = `${Math.round(payload.inferenceMs || 0)} ms`;
-				renderAssessment(payload.raw || '');
+				refs.activeModel.textContent = payload.model || evaluators[selectedModel]?.model || selectedModel;
+				renderAssessment();
 				renderOverlay();
 			} catch (error) {
-				if (error?.name !== 'AbortError') setError(error?.message || 'PPE assessment failed.');
+				if (error?.name !== 'AbortError') {
+					setError(error?.message || 'Visual evaluation failed.');
+					stopContinuous();
+				}
 			} finally {
 				if (ppeInFlight === controller) ppeInFlight = null;
+				renderOverlay();
 			}
 		}
 
-		function renderAssessment(raw) {
-			if (!lastAssessment) {
-				refs.summary.innerHTML = `<p>Could not parse a structured PPE result.</p><details><summary>Raw response</summary><pre>${escapeHtml(raw)}</pre></details>`;
-				setStatus('Parse error', 'error');
+		function cropDataUrl(box) {
+			const width = box.xmax - box.xmin;
+			const height = box.ymax - box.ymin;
+			const sx = clamp(box.xmin - width * cropPadding, 0, captureWidth - 1);
+			const sy = clamp(box.ymin - height * cropPadding, 0, captureHeight - 1);
+			const ex = clamp(box.xmax + width * cropPadding, sx + 1, captureWidth);
+			const ey = clamp(box.ymax + height * cropPadding, sy + 1, captureHeight);
+			const sw = ex - sx;
+			const sh = ey - sy;
+			const scale = Math.min(cropMaxSide / Math.max(sw, sh), Math.max(1, cropMinSide / Math.min(sw, sh)));
+			refs.crop.width = Math.max(1, Math.round(sw * scale));
+			refs.crop.height = Math.max(1, Math.round(sh * scale));
+			cropContext.drawImage(refs.buffer, sx, sy, sw, sh, 0, 0, refs.crop.width, refs.crop.height);
+			return refs.crop.toDataURL('image/jpeg', 0.82);
+		}
+
+		function updateTracks(detections) {
+			const previous = tracks.filter((track) => track.id !== 'frame').map((track) => ({ ...track, matched: false }));
+			const next = [];
+			for (const detection of [...detections].sort((a, b) => b.score - a.score)) {
+				let best = null;
+				let bestOverlap = 0;
+				for (const track of previous) {
+					if (track.matched) continue;
+					const overlap = iou(track.box, detection.box);
+					if (overlap > bestOverlap) {
+						best = track;
+						bestOverlap = overlap;
+					}
+				}
+				if (best && bestOverlap >= 0.25) {
+					best.matched = true;
+					next.push({ id: best.id, number: best.number, box: detection.box, score: detection.score, missed: 0 });
+				} else {
+					const number = nextTrackNumber++;
+					next.push({ id: `p${number}`, number, box: detection.box, score: detection.score, missed: 0 });
+				}
+			}
+			for (const track of previous) {
+				if (!track.matched && track.missed < 1) next.push({ id: track.id, number: track.number, box: track.box, score: track.score, missed: track.missed + 1 });
+			}
+			const ids = new Set(next.map((track) => track.id));
+			for (const id of evaluations.keys()) if (!ids.has(id)) evaluations.delete(id);
+			for (const id of previousStatuses.keys()) if (!ids.has(id)) previousStatuses.delete(id);
+			tracks = next;
+			refs.persons.textContent = String(next.filter((track) => track.missed === 0).length);
+		}
+
+		function renderAssessment() {
+			const rows = tracks.map((track) => ({ track, result: evaluations.get(track.id) })).filter((row) => row.result);
+			const flagged = rows.filter((row) => row.result.status === 'alert').length;
+			const clear = rows.filter((row) => row.result.status === 'clear').length;
+			const uncertain = rows.length - flagged - clear;
+			refs.compliant.textContent = rows.length ? String(clear) : '-';
+			refs.violations.textContent = rows.length ? String(flagged) : '-';
+			if (!lastAssessmentAt) {
+				refs.summary.innerHTML = '<p>No evaluation yet.</p>';
+				setStatus(stream ? 'Scanning' : 'Idle', stream ? 'streaming' : 'idle');
 				return;
 			}
-			const personCount = Number(lastAssessment.person_count || 0);
-			const persons = Array.isArray(lastAssessment.persons) ? lastAssessment.persons : [];
-			const target = targets[selectedTarget];
-			const compliant = persons.filter((person) => person.wearing_target ?? person.wearing_hardhat).length;
-			const violations = Math.max(0, personCount - compliant);
-			refs.compliant.textContent = String(compliant);
-			refs.violations.textContent = String(violations);
-			refs.summary.innerHTML = `<div class="summary-cards"><span><b>${personCount}</b> people</span><span><b>${compliant}</b> ${escapeHtml(target.plural)}</span><span class="${violations ? 'danger' : 'safe'}"><b>${violations}</b> missing</span></div>${renderPeopleList(persons)}`;
-			updateViolationEvents(personCount, violations);
-			setStatus(violations > 0 ? 'Violation detected' : 'Compliant', violations > 0 ? 'violation' : 'safe');
+			if (!rows.length) {
+				refs.summary.innerHTML = '<p class="assessment-note">No people were visible in the last evaluated frame.</p>';
+				return;
+			}
+			refs.summary.innerHTML = `<div class="summary-cards"><span><b>${rows.length}</b> evaluated</span><span class="${flagged ? 'danger' : 'safe'}"><b>${flagged}</b> flagged</span><span><b>${uncertain}</b> uncertain</span></div>${lastSkipped ? `<p class="assessment-note">Evaluated the largest ${rows.length} people; ${lastSkipped} more exceeded this deployment's per-frame cap.</p>` : ''}<ul class="person-results">${rows.map(renderPersonResult).join('')}</ul>`;
+			setStatus(flagged ? `${flagged} flagged` : uncertain ? 'Needs review' : 'All clear', flagged ? 'violation' : uncertain ? 'pending' : 'safe');
 		}
 
-		function renderPeopleList(persons) {
-			if (!persons.length) return '<p class="assessment-note">No visible people in the last PPE check.</p>';
-			const target = targets[selectedTarget];
-			return `<ul class="people-list">${persons.map((person, index) => {
-				const wearingTarget = person.wearing_target ?? person.wearing_hardhat;
-				return `<li><span>${index + 1}. ${escapeHtml(person.location || 'visible person')}</span><b class="${wearingTarget ? 'safe' : 'danger'}">${wearingTarget ? escapeHtml(target.statusLabel) : 'Missing'}</b></li>`;
-			}).join('')}</ul>`;
+		function renderPersonResult({ track, result }) {
+			const answers = Array.isArray(result.answers) ? result.answers : [];
+			const answerHtml = answers.length
+				? answers.map((answer) => `<li class="${answer.alert ? 'danger' : answer.value === null ? 'warning' : ''}"><span>${escapeHtml(answer.display)}</span><b>${formatConfidence(answer.confidence)}</b></li>`).join('')
+				: `<li class="danger"><span>${escapeHtml(result.error || 'No answers')}</span></li>`;
+			const raw = result.raw ? `<details><summary>Raw model output</summary><pre>${escapeHtml(result.raw)}</pre></details>` : '';
+			return `<li class="person-result status-${escapeHtml(result.status)}"><div><strong>Person #${track.number}</strong><span>${escapeHtml(statusLabel(result.status))}</span></div><ul>${answerHtml}</ul>${raw}</li>`;
 		}
 
-		function updateViolationEvents(personCount, violations) {
-			const now = Date.now();
-			if (violations === lastViolationCount || now - lastEventAt < 2000) return;
-			const target = targets[selectedTarget];
-			if (violations > 0) logEvent(`PPE violation detected: ${violations} of ${personCount} missing ${target.label}`, violations);
-			else if (lastViolationCount > 0) logEvent(`All visible people have ${target.plural}`, 0);
-			lastViolationCount = violations;
-			lastEventAt = now;
+		function updateEvents(results) {
+			for (const result of results) {
+				const track = tracks.find((item) => item.id === result.id);
+				const label = `Person #${track?.number || result.id}`;
+				const previous = previousStatuses.get(result.id);
+				if (result.status === 'alert' && previous !== 'alert') {
+					const alerts = (result.answers || []).filter((answer) => answer.alert).map((answer) => answer.display).join(', ');
+					logEvent(`${label} flagged: ${alerts}`, 1);
+				} else if (previous === 'alert' && result.status === 'clear') {
+					logEvent(`${label} cleared`, 0);
+				}
+				previousStatuses.set(result.id, result.status);
+			}
 		}
 
 		function logEvent(message, count) {
@@ -423,7 +608,7 @@
 
 		function renderEvents() {
 			if (!events.length) {
-				refs.eventLog.innerHTML = '<li class="placeholder">Violations will appear here.</li>';
+				refs.eventLog.innerHTML = '<li class="placeholder">Changes in person-level results appear here.</li>';
 				return;
 			}
 			refs.eventLog.innerHTML = events.map((event) => `<li><span><strong>${escapeHtml(event.message)}</strong><small>${event.time.toLocaleTimeString()}</small></span><b>${event.count}</b></li>`).join('');
@@ -437,36 +622,60 @@
 			overlayContext.clearRect(0, 0, refs.overlay.width, refs.overlay.height);
 			const sx = refs.overlay.width / captureWidth;
 			const sy = refs.overlay.height / captureHeight;
-			const color = assessmentColor();
-			for (const person of people) {
-				const x = person.box.xmin * sx;
-				const y = person.box.ymin * sy;
-				const w = (person.box.xmax - person.box.xmin) * sx;
-				const h = (person.box.ymax - person.box.ymin) * sy;
+			overlayContext.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+			for (const track of tracks) {
+				const result = evaluations.get(track.id);
+				const color = statusColor(result?.status);
+				const x = track.box.xmin * sx;
+				const y = track.box.ymin * sy;
+				const width = (track.box.xmax - track.box.xmin) * sx;
+				const height = (track.box.ymax - track.box.ymin) * sy;
+				overlayContext.globalAlpha = track.missed ? 0.55 : 1;
 				overlayContext.strokeStyle = color;
-				overlayContext.lineWidth = color === '#DC2626' ? 4 : 2;
-				overlayContext.strokeRect(x, y, w, h);
-				const text = color === '#DC2626' ? `Missing ${targets[selectedTarget].label}` : color === '#16A34A' ? `${targets[selectedTarget].display} detected` : 'person detected';
-				drawLabel(x, Math.max(0, y - 22), text, color);
+				overlayContext.lineWidth = track.id === 'frame' ? 2 : 3;
+				overlayContext.strokeRect(x, y, width, height);
+				drawLabel(labelText(track, result), x, y, color);
+				overlayContext.globalAlpha = 1;
 			}
 		}
 
-		function assessmentColor() {
-			if (!lastAssessment) return '#FF4801';
-			const persons = Array.isArray(lastAssessment.persons) ? lastAssessment.persons : [];
-			const compliant = persons.filter((person) => person.wearing_target ?? person.wearing_hardhat).length;
-			const violations = Math.max(0, Number(lastAssessment.person_count || 0) - compliant);
-			return violations > 0 ? '#DC2626' : Number(lastAssessment.person_count || 0) > 0 ? '#16A34A' : '#FF4801';
-		}
-
-		function drawLabel(x, y, text, color) {
-			overlayContext.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-			const width = overlayContext.measureText(text).width + 12;
+		function drawLabel(text, x, y, color) {
+			const measured = overlayContext.measureText?.(text)?.width;
+			const width = Math.min(refs.overlay.width - 4, Math.max(64, (Number.isFinite(measured) ? measured : text.length * 7) + 14));
+			const height = 24;
+			const left = clamp(x, 2, Math.max(2, refs.overlay.width - width - 2));
+			const top = y >= height + 4 ? y - height - 4 : clamp(y + 4, 2, Math.max(2, refs.overlay.height - height - 2));
 			overlayContext.fillStyle = color;
-			roundedRect(overlayContext, x, y, width, 20, 5);
+			roundedRect(overlayContext, left, top, width, height, 6);
 			overlayContext.fill();
 			overlayContext.fillStyle = '#FFFBF5';
-			overlayContext.fillText(text, x + 6, y + 14);
+			overlayContext.fillText(text, left + 7, top + 16);
+		}
+
+		function labelText(track, result) {
+			const prefix = track.id === 'frame' ? 'Frame' : `#${track.number}`;
+			if (!result) return `${prefix} ${ppeInFlight ? 'evaluating' : 'person'}`;
+			if (result.status === 'error') return `${prefix} evaluation error`;
+			const primary = result.primary || result.answers?.[0];
+			if (!primary) return `${prefix} no answer`;
+			const extra = Math.max(0, (result.answers?.length || 0) - 1);
+			return `${prefix} ${primary.display} ${formatConfidence(primary.confidence)}${extra ? ` +${extra}` : ''}`.trim();
+		}
+
+		function statusColor(status) {
+			if (status === 'alert') return '#DC2626';
+			if (status === 'clear') return '#16A34A';
+			if (status === 'uncertain') return '#D97706';
+			if (status === 'error') return '#6B7280';
+			return '#FF4801';
+		}
+
+		function statusLabel(status) {
+			return ({ alert: 'Flagged', clear: 'Clear', uncertain: 'Uncertain', error: 'Error' })[status] || 'Pending';
+		}
+
+		function formatConfidence(value) {
+			return Number.isFinite(value) ? `${Math.round(value * 100)}%` : '';
 		}
 
 		function normalizeDetection(raw) {
@@ -482,46 +691,200 @@
 			if (Math.max(xmin, ymin, xmax, ymax) <= 1.5) {
 				xmin *= captureWidth; xmax *= captureWidth; ymin *= captureHeight; ymax *= captureHeight;
 			}
-			return { label, score, box: { xmin: clamp(xmin, 0, captureWidth), ymin: clamp(ymin, 0, captureHeight), xmax: clamp(xmax, 0, captureWidth), ymax: clamp(ymax, 0, captureHeight) } };
+			const normalized = { xmin: clamp(xmin, 0, captureWidth), ymin: clamp(ymin, 0, captureHeight), xmax: clamp(xmax, 0, captureWidth), ymax: clamp(ymax, 0, captureHeight) };
+			if (normalized.xmax <= normalized.xmin || normalized.ymax <= normalized.ymin) return null;
+			return { label, score, box: normalized };
 		}
 
 		function setModel(model) {
+			if (!evaluators[model]) return;
 			selectedModel = model;
+			refs.modelButtons.forEach((button) => {
+				const active = button.dataset.model === model;
+				button.classList.toggle('active', active);
+				button.setAttribute?.('aria-pressed', String(active));
+			});
 			resetAssessmentState();
-			refs.modelButtons.forEach((button) => button.classList.toggle('active', button.dataset.model === model));
-			if (stream && !ppeManual) captureAndAssessPPE();
+			updateEvaluatorGuide();
 		}
 
-		function setTarget(target) {
-			selectedTarget = target;
-			resetAssessmentState();
-			refs.targetButtons.forEach((button) => button.classList.toggle('active', button.dataset.target === target));
-			updateTargetCopy();
-			if (stream && !ppeManual) captureAndAssessPPE();
+		function updateEvaluatorGuide() {
+			const evaluator = evaluators[selectedModel] || {};
+			refs.activeModel.textContent = evaluator.model || selectedModel;
+			refs.evaluatorBadge.textContent = evaluator.badge || 'Evaluator';
+			refs.evaluatorStrength.textContent = evaluator.strength || '';
+			refs.evaluatorTradeoff.textContent = evaluator.tradeoff || '';
 		}
 
 		function resetAssessmentState() {
-			lastAssessment = null;
+			evaluations.clear();
+			previousStatuses.clear();
 			lastAssessmentAt = null;
-			lastViolationCount = 0;
-			refs.activeModel.textContent = models[selectedModel];
+			lastSkipped = 0;
 			refs.compliant.textContent = '-';
 			refs.violations.textContent = '-';
 			refs.ppeLatency.textContent = '-';
 			refs.lastCheck.textContent = '-';
-			refs.summary.innerHTML = `<p>No ${escapeHtml(targets[selectedTarget].label)} assessment yet.</p>`;
+			renderAssessment();
 			renderOverlay();
 		}
 
-		function updateTargetCopy() {
-			const target = targets[selectedTarget];
-			refs.assessmentTitle.textContent = `${target.display} status`;
-			refs.emptyTitle.textContent = `Start the camera to assess ${target.label} compliance with Workers AI.`;
-			refs.emptyCopy.textContent = ppeManual
-				? `DETR tracks people quickly; click "Analyze frame" to run the vision model for ${target.plural}.`
-				: `DETR tracks people quickly; the selected vision model checks ${target.plural} every few seconds.`;
-			refs.compliantLabel.textContent = `With ${target.label}`;
-			refs.violationLabel.textContent = `Missing ${target.label}`;
+		function updateCopy() {
+			const primary = questions[0]?.label || 'Visual';
+			refs.assessmentTitle.textContent = `${primary} status`;
+			refs.questionCount.textContent = `${questions.length} question${questions.length === 1 ? '' : 's'}`;
+			refs.emptyTitle.textContent = 'Start the camera to evaluate each visible person.';
+			refs.emptyCopy.textContent = detectorAvailable
+				? `DETR finds people, then each crop is evaluated separately (up to ${maxPeople} per frame).`
+				: 'Person boxes are unavailable, so the full frame is evaluated as one target.';
+			refs.cadenceNote.textContent = continuousEnabled
+				? `Continuous: next frame starts ${Math.round(continuousMs / 1000)}s after the previous result.`
+				: `Continuous mode waits for each result, then evaluates every ${Math.round(continuousMs / 1000)}s.`;
+		}
+
+		function renderQuestionEditor() {
+			refs.questionList.innerHTML = draftQuestions.map(questionCard).join('');
+			refs.questionCount.textContent = `${questions.length} question${questions.length === 1 ? '' : 's'}`;
+			if (refs.presetSelect) refs.presetSelect.value = presetKey;
+		}
+
+		function questionCard(question, index) {
+			const type = question.type || 'noul';
+			return `<article class="question-card" data-question-card data-question-index="${index}">
+				<div class="question-card-head"><strong>${index === 0 ? 'Overlay question' : `Question ${index + 1}`}</strong>${draftQuestions.length > 1 ? `<button class="text-button" type="button" data-remove-question="${index}">Remove</button>` : ''}</div>
+				<div class="question-grid">
+					<label><span>Label</span><input data-field="label" maxlength="40" value="${escapeHtml(question.label || '')}" /></label>
+					<label><span>Answer key</span><input data-field="id" maxlength="64" value="${escapeHtml(question.id || '')}" /></label>
+					<label><span>Type</span><select data-field="type">${['noul', 'choice', 'score'].map((value) => `<option value="${value}" ${value === type ? 'selected' : ''}>${({ noul: 'Yes / no', choice: 'Choice', score: 'Score' })[value]}</option>`).join('')}</select></label>
+					<label>${alertControl(question)}</label>
+					<label class="wide"><span>Question</span><textarea data-field="instructions" maxlength="500" rows="2">${escapeHtml(question.instructions || '')}</textarea></label>
+					<label class="wide"><span>${criteriaLabel(type)}</span><textarea data-field="criteria" rows="${type === 'noul' ? 2 : 4}" placeholder="${escapeHtml(criteriaPlaceholder(type))}">${escapeHtml(criteriaText(question))}</textarea></label>
+				</div>
+			</article>`;
+		}
+
+		function alertControl(question) {
+			if (question.type === 'choice') return `<span>Alert options</span><input data-field="alert" value="${escapeHtml((question.alert || []).join(', '))}" placeholder="none, other" />`;
+			if (question.type === 'score') return `<span>Alert at level</span><input data-field="alert" type="number" min="0" step="1" value="${question.alert ?? ''}" placeholder="optional" />`;
+			return `<span>Alert when</span><select data-field="alert">${['no', 'yes', 'none'].map((value) => `<option value="${value}" ${value === (question.alert || 'none') ? 'selected' : ''}>${({ no: 'Answer is no', yes: 'Answer is yes', none: 'Never' })[value]}</option>`).join('')}</select>`;
+		}
+
+		function criteriaLabel(type) {
+			return type === 'choice' ? 'Options' : type === 'score' ? 'Levels' : 'Yes / no meanings';
+		}
+
+		function criteriaPlaceholder(type) {
+			if (type === 'choice') return 'option_id: Description';
+			if (type === 'score') return 'Lowest level\nHighest level';
+			return 'yes: What a yes means\nno: What a no means';
+		}
+
+		function criteriaText(question) {
+			if (question.type === 'choice') return Object.entries(question.criteria || {}).map(([key, value]) => `${key}: ${value}`).join('\n');
+			if (question.type === 'score') return (question.criteria || []).join('\n');
+			return [question.criteria?.true ? `yes: ${question.criteria.true}` : '', question.criteria?.false ? `no: ${question.criteria.false}` : ''].filter(Boolean).join('\n');
+		}
+
+		function readQuestionEditor() {
+			const cards = refs.questionList.querySelectorAll ? [...refs.questionList.querySelectorAll('[data-question-card]')] : [];
+			if (!cards.length) return clone(draftQuestions);
+			return cards.map((card) => {
+				const field = (name) => card.querySelector(`[data-field="${name}"]`)?.value || '';
+				const type = field('type');
+				const base = { id: field('id').trim(), label: field('label').trim(), type, instructions: field('instructions').trim() };
+				const lines = field('criteria').split('\n').map((line) => line.trim()).filter(Boolean);
+				if (type === 'choice') {
+					return {
+						...base,
+						criteria: Object.fromEntries(lines.map((line) => {
+							const [key, ...description] = line.split(':');
+							return [key.trim(), description.join(':').trim() || key.trim().replaceAll('_', ' ')];
+						})),
+						alert: field('alert').split(',').map((value) => value.trim()).filter(Boolean),
+					};
+				}
+				if (type === 'score') {
+					const alert = field('alert').trim();
+					return { ...base, criteria: lines, alert: alert === '' ? null : Number(alert) };
+				}
+				const criteria = {};
+				for (const line of lines) {
+					const [key, ...description] = line.split(':');
+					const normalized = key.trim().toLowerCase();
+					if (normalized === 'yes' || normalized === 'true') criteria.true = description.join(':').trim();
+					if (normalized === 'no' || normalized === 'false') criteria.false = description.join(':').trim();
+				}
+				return { ...base, ...(Object.keys(criteria).length ? { criteria } : {}), alert: field('alert') || 'none' };
+			});
+		}
+
+		function validateQuestions(candidate) {
+			if (!Array.isArray(candidate) || candidate.length < 1 || candidate.length > 8) return 'Use 1-8 questions.';
+			const ids = new Set();
+			for (const question of candidate) {
+				if (!question.label || !question.instructions) return 'Every question needs a label and question text.';
+				if (!questionIdPattern.test(question.id || '')) return `Answer key "${question.id}" must start with a letter or underscore and use letters, numbers, _, ., or -.`;
+				if (ids.has(question.id)) return `Answer key "${question.id}" is duplicated.`;
+				ids.add(question.id);
+				if (question.type === 'choice') {
+					const options = Object.keys(question.criteria || {});
+					if (options.length < 2 || options.length > 12 || !options.every((option) => questionIdPattern.test(option))) return `${question.label} needs 2-12 valid option ids.`;
+					if (!question.alert.every((option) => options.includes(option))) return `${question.label} alert options must match its option ids.`;
+				} else if (question.type === 'score') {
+					if (question.criteria.length < 2 || question.criteria.length > 10) return `${question.label} needs 2-10 levels.`;
+					if (question.alert !== null && (!Number.isInteger(question.alert) || question.alert < 0 || question.alert >= question.criteria.length)) return `${question.label} alert level is outside its levels.`;
+				} else if (question.type !== 'noul' || !['yes', 'no', 'none'].includes(question.alert)) {
+					return `${question.label} has an invalid type or alert.`;
+				}
+			}
+			return null;
+		}
+
+		function applyQuestionSet(candidate) {
+			const error = validateQuestions(candidate);
+			refs.questionError.hidden = !error;
+			refs.questionError.textContent = error || '';
+			if (error) return false;
+			questions = clone(candidate);
+			draftQuestions = clone(candidate);
+			saveQuestions();
+			renderQuestionEditor();
+			resetAssessmentState();
+			updateCopy();
+			return true;
+		}
+
+		function defaultQuestion(type, index) {
+			const base = { id: `question_${index + 1}`, label: `Question ${index + 1}`, type, instructions: 'Describe what to evaluate for this person.' };
+			if (type === 'choice') return { ...base, criteria: { option_a: 'First option', option_b: 'Second option' }, alert: [] };
+			if (type === 'score') return { ...base, criteria: ['Low', 'Medium', 'High'], alert: null };
+			return { ...base, alert: 'none' };
+		}
+
+		function handleQuestionEditorChange(event) {
+			if (event.target?.dataset?.field !== 'type') return;
+			const card = event.target.closest?.('[data-question-card]');
+			const index = Number(card?.dataset.questionIndex);
+			draftQuestions = readQuestionEditor();
+			if (!Number.isInteger(index) || !draftQuestions[index]) return;
+			const current = draftQuestions[index];
+			draftQuestions[index] = { ...defaultQuestion(event.target.value, index), id: current.id, label: current.label, instructions: current.instructions };
+			renderQuestionEditor();
+		}
+
+		function handleQuestionEditorClick(event) {
+			const index = Number(event.target?.dataset?.removeQuestion);
+			if (!Number.isInteger(index)) return;
+			draftQuestions = readQuestionEditor().filter((_, questionIndex) => questionIndex !== index);
+			renderQuestionEditor();
+		}
+
+		function boxArea(box) { return Math.max(0, box.xmax - box.xmin) * Math.max(0, box.ymax - box.ymin); }
+		function iou(a, b) {
+			const width = Math.max(0, Math.min(a.xmax, b.xmax) - Math.max(a.xmin, b.xmin));
+			const height = Math.max(0, Math.min(a.ymax, b.ymax) - Math.max(a.ymin, b.ymin));
+			const intersection = width * height;
+			return intersection / Math.max(1, boxArea(a) + boxArea(b) - intersection);
 		}
 
 		function roundedRect(ctx, x, y, width, height, radius) {
@@ -539,31 +902,43 @@
 		}
 
 		function clamp(value, min, max) { return Math.min(Math.max(value, min), max); }
-		function escapeHtml(value) { return String(value).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]); }
+		function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
 
 		const resizeObserver = new ResizeObserver(sizeCanvases);
 		resizeObserver.observe(refs.stage);
 		refs.startButton.addEventListener('click', startCamera);
-		refs.analyzeButton.addEventListener('click', () => { if (stream) captureAndAssessPPE(); });
+		refs.analyzeButton.addEventListener('click', () => { if (stream) captureAndEvaluate(); });
+		refs.continuousButton.addEventListener('click', () => setContinuous(!continuousEnabled));
 		refs.pauseButton.addEventListener('click', stopCamera);
 		refs.switchButton.addEventListener('click', switchCamera);
 		refs.modelButtons.forEach((button) => button.addEventListener('click', () => setModel(button.dataset.model)));
-		refs.targetButtons.forEach((button) => button.addEventListener('click', () => setTarget(button.dataset.target)));
+		refs.presetSelect.addEventListener('change', () => {
+			presetKey = refs.presetSelect.value;
+			applyQuestionSet(clone(presets[presetKey]?.questions || fallbackQuestions));
+		});
+		refs.addQuestion.addEventListener('click', () => {
+			draftQuestions = readQuestionEditor();
+			if (draftQuestions.length < 8) draftQuestions.push(defaultQuestion('noul', draftQuestions.length));
+			renderQuestionEditor();
+		});
+		refs.resetQuestions.addEventListener('click', () => applyQuestionSet(clone(presets[presetKey]?.questions || fallbackQuestions)));
+		refs.applyQuestions.addEventListener('click', () => applyQuestionSet(readQuestionEditor()));
+		refs.questionList.addEventListener('change', handleQuestionEditorChange);
+		refs.questionList.addEventListener('click', handleQuestionEditorClick);
 		document.addEventListener('visibilitychange', () => { if (document.hidden) stopLoops(); else if (stream) startLoops(); });
 		window.addEventListener('beforeunload', stopCamera);
 		renderEvents();
-		updateTargetCopy();
+		renderQuestionEditor();
+		updateEvaluatorGuide();
+		updateContinuousButton();
+		updateCopy();
 
-		// Confirm runtime mode: demo => manual single-shot vision; self-host => continuous.
 		window.__demoStatus =
 			window.__demoStatus ||
 			fetch('/api/demo-status')
-				.then((r) => (r.ok ? r.json() : Promise.reject(new Error('status'))))
-				.catch(() => ({ demoMode: true, ppe: { manual: true } }));
-		window.__demoStatus.then((status) => {
-			ppeManual = !!(status && status.ppe && status.ppe.manual);
-			configureMode();
-		});
+				.then((response) => (response.ok ? response.json() : Promise.reject(new Error('status'))))
+				.catch(() => ({ demoMode: true, ppe: { continuousMs: 10000, maxPeople: 4 } }));
+		window.__demoStatus.then(configureMode);
 	})();
 </script>
 
@@ -640,4 +1015,38 @@
 	.stat-card strong { display: block; font-size: 24px; font-weight: 500; line-height: 1; color: var(--cf-orange); letter-spacing: -0.035em; }
 	@media (min-width: 720px) { .demo-card { padding: 24px; } .demo-header { flex-direction: row; align-items: center; justify-content: space-between; } .status-badge { align-self: center; } .stats-grid { grid-template-columns: repeat(3, 1fr); } }
 	@media (min-width: 1024px) { .demo-grid { grid-template-columns: minmax(0, 1.55fr) minmax(340px, 0.45fr); gap: 22px; } .stats-grid { grid-template-columns: repeat(6, 1fr); } }
+	.evaluator-guide { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 980px; margin-top: 10px; padding: 10px 12px; color: var(--cf-text-muted); background: var(--cf-bg-100); border: 1px dashed var(--cf-border); border-radius: var(--radius-lg); }
+	.evaluator-guide p { margin: 0; font-size: 13px; line-height: 1.45; }
+	.evaluator-guide strong { color: var(--cf-text); font-weight: 500; }
+	.guide-badge, .question-count { padding: 4px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--cf-orange); background: var(--cf-orange-light); border-radius: var(--radius-full); }
+	.continuous-button.active { color: var(--cf-bg-100); background: var(--cf-success); border-color: var(--cf-success); }
+	.cadence-note, .editor-help { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--cf-text-muted); }
+	.question-editor { margin-top: 0; padding: 14px; background: var(--cf-bg-100); border: 1px solid var(--cf-border); border-radius: var(--radius-xl); }
+	.question-editor summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
+	.question-editor summary::-webkit-details-marker { display: none; }
+	.question-editor summary > span:first-child { display: flex; flex-direction: column; }
+	.question-editor summary strong { font-weight: 500; }
+	.editor-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 14px 0 10px; }
+	.editor-toolbar label, .question-grid label { display: flex; min-width: 0; flex-direction: column; gap: 5px; font-size: 12px; color: var(--cf-text-muted); }
+	.editor-toolbar select, .question-grid input, .question-grid select, .question-grid textarea { width: 100%; min-height: 36px; padding: 8px 10px; color: var(--cf-text); font: inherit; font-size: 13px; background: var(--cf-bg-200); border: 1px solid var(--cf-border); border-radius: var(--radius-md); }
+	.question-grid textarea { resize: vertical; line-height: 1.4; }
+	.mini-button, .text-button { min-height: 36px; padding: 7px 11px; color: var(--cf-text); font-size: 13px; background: var(--cf-bg-200); border: 1px solid var(--cf-border); border-radius: var(--radius-full); }
+	.primary-mini { color: var(--cf-bg-100); background: var(--cf-orange); border-color: var(--cf-orange); }
+	.text-button { min-height: 28px; color: var(--cf-error); background: transparent; }
+	.question-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+	:global(.question-card) { padding: 12px; background: var(--cf-bg-200); border: 1px solid var(--cf-border-light); border-radius: var(--radius-lg); }
+	:global(.question-card-head) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+	:global(.question-grid) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+	:global(.question-grid .wide) { grid-column: 1 / -1; }
+	.question-error { margin: 10px 0 0; color: var(--cf-error); font-size: 13px; }
+	:global(.person-results) { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+	:global(.person-result) { padding: 10px; background: var(--cf-bg-100); border: 1px solid var(--cf-border-light); border-left: 4px solid var(--cf-orange); border-radius: var(--radius-md); }
+	:global(.person-result.status-alert) { border-left-color: var(--cf-error); }
+	:global(.person-result.status-clear) { border-left-color: var(--cf-success); }
+	:global(.person-result.status-uncertain) { border-left-color: var(--cf-warning); }
+	:global(.person-result > div) { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+	:global(.person-result ul) { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+	:global(.person-result li) { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--cf-text-muted); }
+	:global(.person-result .warning) { color: var(--cf-warning); }
+	@media (max-width: 620px) { :global(.question-grid) { grid-template-columns: 1fr; } }
 </style>

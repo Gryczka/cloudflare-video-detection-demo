@@ -1,0 +1,10 @@
+---
+import { DETECTOR_STATUS } from '../lib/detector-status';
+---
+<aside class="detector-notice container" role="note" aria-label="Detector availability">
+	<p><strong>{DETECTOR_STATUS.available ? 'Legacy detector availability verified.' : 'Detector unavailable.'}</strong> {DETECTOR_STATUS.message} <a href="/ppe#demo">Open PPE checks →</a></p>
+</aside>
+<style>
+	.detector-notice { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--cf-border); border-radius: var(--radius-lg); background: var(--cf-bg-200); }
+	.detector-notice p { margin: 0; }
+</style>

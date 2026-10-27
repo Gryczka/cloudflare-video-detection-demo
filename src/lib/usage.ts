@@ -1,15 +1,14 @@
 /**
  * Server-side helpers for the open-demo guardrails and usage analytics.
  *
- * Every enforcement path here is a no-op when `PUBLIC_DEMO_MODE !== "true"`
- * (self-hosted / production) and degrades gracefully if a binding is missing,
- * so a fresh `git clone && npm run dev` works without provisioning anything.
+ * Demo enforcement fails closed on missing bindings or invalid configuration.
  */
 import { env } from 'cloudflare:workers';
 import { DEMO_LIMITS } from './demo-limits';
 
 export type Endpoint = 'detect' | 'ppe';
 export type Outcome = 'success' | 'error' | 'rate_limited' | 'daily_cap';
+export class BudgetExhaustedError extends Error {}
 
 const COOKIE_NAME = 'vdd_sid';
 
@@ -23,20 +22,31 @@ export function isDemoMode(): boolean {
  * Returns a `setCookie` string when a new id was generated so the caller can
  * attach it to the response.
  */
-export function getSessionId(request: Request): { sessionId: string; setCookie?: string } {
+export async function getSessionId(request: Request): Promise<{ sessionId: string; setCookie?: string }> {
+	if (!env.DEMO_SESSION_SECRET || env.DEMO_SESSION_SECRET.length < 32) throw new Error('Session signing is not configured');
+	const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.DEMO_SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 	const cookie = request.headers.get('cookie') ?? '';
 	const match = cookie.match(/(?:^|;\s*)vdd_sid=([^;]+)/);
-	if (match) return { sessionId: decodeURIComponent(match[1]) };
-
+	const token = match?.[1] ?? '';
+	const [id, expiry, signature] = token.split('.');
+	if (/^[0-9a-f-]{36}$/.test(id ?? '') && /^\d{13}$/.test(expiry ?? '') && Number(expiry) > Date.now() &&
+		Number(expiry) <= Date.now() + 86400000 && /^[0-9a-f]{64}$/.test(signature ?? '')) {
+		const bytes = Uint8Array.from(signature.match(/../g)!, (part) => parseInt(part, 16));
+		if (await crypto.subtle.verify('HMAC', key, bytes, new TextEncoder().encode(`${id}.${expiry}`))) return { sessionId: id };
+	}
 	const sessionId = crypto.randomUUID();
-	const setCookie = `${COOKIE_NAME}=${sessionId}; Path=/; Max-Age=86400; SameSite=Lax; Secure`;
+	const payload = `${sessionId}.${Date.now() + 86400000}`;
+	const signed = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+	const setCookie = `${COOKIE_NAME}=${payload}.${Array.from(signed, (b) => b.toString(16).padStart(2, '0')).join('')}; Path=/; Max-Age=86400; SameSite=Lax; Secure; HttpOnly`;
 	return { sessionId, setCookie };
 }
 
 /** Per-session rate limit. Returns true when the request is allowed. */
-export async function checkRateLimit(endpoint: Endpoint, sessionId: string): Promise<boolean> {
+export async function checkRateLimit(endpoint: Endpoint, sessionId: string, request: Request): Promise<boolean> {
 	const limiter = endpoint === 'detect' ? env.RL_DETECT : env.RL_PPE;
-	if (!limiter) return true; // binding not configured -> allow
+	if (!limiter) throw new Error('Rate limiter missing');
+	const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+	if (!(await limiter.limit({ key: `${endpoint}:ip:${ip}` })).success) return false;
 	const { success } = await limiter.limit({ key: `${endpoint}:${sessionId}` });
 	return success;
 }
@@ -46,16 +56,17 @@ export async function checkRateLimit(endpoint: Endpoint, sessionId: string): Pro
  * BudgetCounter Durable Object instance so the per-UTC-day ceiling is exact and
  * global. Returns true when the request is within budget.
  */
-export async function checkDailyBudget(endpoint: Endpoint): Promise<boolean> {
-	if (!env.BUDGET) return true; // binding not configured -> allow
+export async function checkDailyBudget(endpoint: Endpoint, units = 1): Promise<boolean> {
+	if (!env.BUDGET) throw new Error('Budget binding missing');
 	const vars = env as unknown as Record<string, string | undefined>;
 	const cap =
 		endpoint === 'detect'
 			? Number(vars.DEMO_DETECT_DAILY_CAP ?? DEMO_LIMITS.detect.dailyCap)
 			: Number(vars.DEMO_PPE_DAILY_CAP ?? DEMO_LIMITS.ppe.dailyCap);
+	if (!Number.isSafeInteger(cap) || cap < 1 || !Number.isSafeInteger(units) || units < 1) throw new Error('Invalid budget configuration');
 
 	const stub = env.BUDGET.get(env.BUDGET.idFromName('global'));
-	const result = await stub.consume(endpoint, cap);
+	const result = await stub.consume(endpoint, cap, units);
 	return result.allowed;
 }
 

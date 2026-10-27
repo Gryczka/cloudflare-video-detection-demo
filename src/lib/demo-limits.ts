@@ -24,8 +24,13 @@ export const DEMO_LIMITS = {
 		perSessionPerMinute: 6,
 		/** Hard global ceiling per UTC day (matches DEMO_PPE_DAILY_CAP). */
 		dailyCap: 2_000,
-		/** In demo mode the expensive vision model runs as a manual single-shot. */
-		manual: true,
+		/** Public continuous evaluation cadence, aligned with RL_PPE. */
+		continuousMs: 10_000,
+		/** Self-hosted continuous evaluation cadence. */
+		selfHostContinuousMs: 3_000,
+		/** Per-request person crop caps. */
+		maxPeople: 4,
+		selfHostMaxPeople: 12,
 	},
 } as const;
 

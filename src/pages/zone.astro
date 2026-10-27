@@ -16,7 +16,7 @@ const steps = [
 	{
 		accent: 'ai',
 		title: 'Detect people',
-		body: 'DETR runs on sampled frames and returns person bounding boxes with confidence scores.',
+		body: 'The guarded legacy DETR binding returns person boxes used for browser-side zone intersection.',
 	},
 	{
 		accent: 'sase',
@@ -33,7 +33,7 @@ const steps = [
 		<Hero
 			kicker="Computer vision for virtual perimeters"
 			title="Monitor people entering a custom zone"
-			subtitle="Draw a square directly on the camera feed, detect people with Workers AI, and log entry or exit events when detections overlap that area."
+			subtitle="Draw a square over the camera feed and log events when guarded DETR person boxes overlap it."
 			model="DETR + browser geometry"
 			meta="in-memory event log"
 			cta={{ label: 'Open the zone monitor', href: '#demo' }}

@@ -2,17 +2,38 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import {
 	checkDailyBudget,
+	BudgetExhaustedError,
 	checkRateLimit,
 	getSessionId,
 	isDemoMode,
 	recordUsage,
 } from '../../lib/usage';
-import { demoBlockedMessage, type DemoBlockReason } from '../../lib/demo-limits';
+import { DEMO_LIMITS, demoBlockedMessage, type DemoBlockReason } from '../../lib/demo-limits';
+import { decodeImageDataUrl, readImage, readJson, ImageInputError, MAX_IMAGE_PIXELS } from '../../lib/image-input';
+import {
+	DEFAULT_EVALUATOR,
+	EVALUATORS,
+	VisualEvaluationInputError,
+	buildClairicInput,
+	buildClefInput,
+	buildVlmPrompt,
+	isEvaluatorKey,
+	normalizeClairicAnswers,
+	normalizeClefAnswers,
+	normalizeVlmAnswers,
+	summarizePerson,
+	validateQuestions,
+	type EvaluatorKey,
+	type PersonBox,
+	type PersonEvaluation,
+	type VisualQuestion,
+} from '../../lib/visual-evaluation';
 
 export const prerender = false;
 
 type ModelKey = 'llama' | 'llava' | 'gemma';
 type TargetKey = 'hardhat' | 'baseball-cap';
+type PersonInput = { id: string; box?: PersonBox; image: ReturnType<typeof decodeImageDataUrl> };
 
 type PPEAssessment = {
 	person_count: number;
@@ -62,8 +83,10 @@ const json = (body: unknown, init?: ResponseInit) =>
 		},
 	});
 
-const runAI = (model: string, input: unknown) =>
-	(env.AI.run as unknown as (model: string, input: unknown) => Promise<unknown>)(model, input);
+const runAI = async (model: string, input: unknown, chargeBudget = true) => {
+	if (chargeBudget && isDemoMode() && !(await checkDailyBudget('ppe'))) throw new BudgetExhaustedError('Daily provider-call budget exhausted');
+	return (env.AI.run as unknown as (model: string, input: unknown) => Promise<unknown>)(model, input);
+};
 
 const blocked = (reason: DemoBlockReason, headers?: HeadersInit) =>
 	json(
@@ -77,35 +100,40 @@ const blocked = (reason: DemoBlockReason, headers?: HeadersInit) =>
 	);
 
 export const POST: APIRoute = async ({ request, url }) => {
+	try {
 	const contentType = request.headers.get('content-type') ?? '';
-	if (!contentType.startsWith('image/')) {
-		return json({ error: 'Send a raw image/* request body.' }, { status: 415 });
+	const structured = contentType.split(';')[0].trim().toLowerCase() === 'application/json';
+	if (!contentType.startsWith('image/') && !structured) {
+		return json({ error: 'Send application/json person crops or a raw image/* request body.' }, { status: 415 });
 	}
 
-	const { sessionId, setCookie } = getSessionId(request);
+	const { sessionId, setCookie } = await getSessionId(request);
 	const baseHeaders = setCookie ? { 'set-cookie': setCookie } : undefined;
 
 	// Open-demo guardrails (bypassed entirely when PUBLIC_DEMO_MODE !== "true").
 	// The PPE vision model is the most expensive path, so it has the tightest
 	// per-session limit and its own daily budget.
 	if (isDemoMode()) {
-		if (!(await checkRateLimit('ppe', sessionId))) {
+		if (!(await checkRateLimit('ppe', sessionId, request))) {
 			recordUsage(request, 'ppe', 'rate_limited');
 			return blocked('demo_rate_limit', baseHeaders);
 		}
-		if (!(await checkDailyBudget('ppe'))) {
-			recordUsage(request, 'ppe', 'daily_cap');
-			return blocked('demo_daily_cap', baseHeaders);
-		}
 	}
 
+	if (structured) return await evaluatePeople(request, baseHeaders);
+
 	const requestedModel = url.searchParams.get('model') as ModelKey | null;
-	const modelKey: ModelKey = requestedModel && requestedModel in MODELS ? requestedModel : 'llama';
+	if (requestedModel && !Object.hasOwn(MODELS, requestedModel)) return json({ error: 'Unknown model.' }, { status: 400 });
+	const modelKey: ModelKey = requestedModel ?? 'llama';
 	const requestedTarget = url.searchParams.get('target') as TargetKey | null;
-	const targetKey: TargetKey = requestedTarget && requestedTarget in TARGETS ? requestedTarget : 'hardhat';
+	if (requestedTarget && !Object.hasOwn(TARGETS, requestedTarget)) return json({ error: 'Unknown target.' }, { status: 400 });
+	const targetKey: TargetKey = requestedTarget ?? 'hardhat';
 	const target = TARGETS[targetKey];
 	const model = MODELS[modelKey];
-	const image = await request.arrayBuffer();
+	const image = await readImage(request);
+	if (!env.IMAGES || !env.AI) throw new Error('Image/AI binding missing');
+	const info = await env.IMAGES.info(new Response(image).body!);
+	if (!('width' in info) || info.width * info.height > MAX_IMAGE_PIXELS) throw new ImageInputError('Invalid frame dimensions.', 413);
 
 	if (image.byteLength === 0) {
 		return json({ error: 'Image body is empty.' }, { status: 400, headers: baseHeaders });
@@ -137,6 +165,7 @@ export const POST: APIRoute = async ({ request, url }) => {
 			{ headers: baseHeaders }
 		);
 	} catch (error) {
+		if (error instanceof BudgetExhaustedError) return blocked('demo_daily_cap', baseHeaders);
 		recordUsage(request, 'ppe', 'error', { model });
 		return json(
 			{
@@ -148,24 +177,125 @@ export const POST: APIRoute = async ({ request, url }) => {
 			{ status: 500, headers: baseHeaders }
 		);
 	}
+	} catch (error) {
+		if (error instanceof VisualEvaluationInputError) return json({ error: error.message }, { status: error.status });
+		return json({ error: error instanceof ImageInputError ? error.message : 'Demo configuration or image validation unavailable.' }, { status: error instanceof ImageInputError ? error.status : 503 });
+	}
 };
+
+async function evaluatePeople(request: Request, baseHeaders?: HeadersInit) {
+	const body = await readJson(request);
+	if (!body || typeof body !== 'object' || Array.isArray(body)) throw new VisualEvaluationInputError('Evaluation request must be an object.');
+	const payload = body as Record<string, unknown>;
+	const evaluator = payload.evaluator ?? DEFAULT_EVALUATOR;
+	if (!isEvaluatorKey(evaluator)) throw new VisualEvaluationInputError('Unknown evaluator.');
+	const questions = validateQuestions(payload.questions);
+	const people = await validatePeople(payload.people);
+	const info = EVALUATORS[evaluator];
+	if (isDemoMode() && !(await checkDailyBudget('ppe', people.length))) {
+		recordUsage(request, 'ppe', 'daily_cap', { model: info.model });
+		return blocked('demo_daily_cap', baseHeaders);
+	}
+
+	const started = Date.now();
+	const settled = await Promise.allSettled(people.map((person) => evaluatePerson(evaluator, questions, person)));
+	const results: PersonEvaluation[] = settled.map((result, index) =>
+		result.status === 'fulfilled'
+			? result.value
+			: {
+					id: people[index].id,
+					...(people[index].box ? { box: people[index].box } : {}),
+					answers: [],
+					primary: null,
+					status: 'error',
+					inferenceMs: 0,
+					error: result.reason instanceof Error ? result.reason.message : 'Evaluation failed.',
+				}
+	);
+	const inferenceMs = Date.now() - started;
+	const bytes = people.reduce((total, person) => total + person.image.bytes.byteLength, 0);
+	const failures = results.filter((result) => result.status === 'error').length;
+	if (settled.some((result) => result.status === 'rejected' && result.reason instanceof BudgetExhaustedError)) return blocked('demo_daily_cap', baseHeaders);
+	recordUsage(request, 'ppe', failures === results.length ? 'error' : 'success', { inferenceMs, bytes, model: info.model });
+	return json(
+		{ evaluator, model: info.model, inferenceMs, bytes, questions, people: results },
+		{ status: failures === results.length ? 502 : 200, headers: baseHeaders }
+	);
+}
+
+async function validatePeople(value: unknown): Promise<PersonInput[]> {
+	const maxPeople = isDemoMode() ? DEMO_LIMITS.ppe.maxPeople : DEMO_LIMITS.ppe.selfHostMaxPeople;
+	if (!Array.isArray(value) || value.length < 1 || value.length > maxPeople) throw new VisualEvaluationInputError(`Send 1-${maxPeople} person crops.`);
+	if (!env.IMAGES || !env.AI) throw new Error('Image/AI binding missing');
+	const ids = new Set<string>();
+	const people: PersonInput[] = [];
+	for (const [index, item] of value.entries()) {
+		if (!item || typeof item !== 'object' || Array.isArray(item)) throw new VisualEvaluationInputError(`Person ${index + 1} must be an object.`);
+		const person = item as Record<string, unknown>;
+		const id = typeof person.id === 'string' ? person.id.trim() : '';
+		if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || ids.has(id)) throw new VisualEvaluationInputError(`Person ${index + 1} needs a unique id.`);
+		ids.add(id);
+		const image = decodeImageDataUrl(person.image);
+		const info = await env.IMAGES.info(new Response(image.bytes.buffer as ArrayBuffer).body!);
+		if (!('width' in info) || info.width * info.height > MAX_IMAGE_PIXELS) throw new ImageInputError('Invalid crop dimensions.', 413);
+		people.push({ id, ...(person.box === undefined ? {} : { box: validateBox(person.box) }), image });
+	}
+	return people;
+}
+
+function validateBox(value: unknown): PersonBox {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new VisualEvaluationInputError('Person box must be an object.');
+	const box = value as Record<string, unknown>;
+	const parsed = Object.fromEntries(['xmin', 'ymin', 'xmax', 'ymax'].map((key) => [key, Number(box[key])])) as PersonBox;
+	if (!Object.values(parsed).every(Number.isFinite) || parsed.xmax <= parsed.xmin || parsed.ymax <= parsed.ymin) {
+		throw new VisualEvaluationInputError('Person box is invalid.');
+	}
+	return parsed;
+}
+
+async function evaluatePerson(evaluator: EvaluatorKey, questions: VisualQuestion[], person: PersonInput): Promise<PersonEvaluation> {
+	const info = EVALUATORS[evaluator];
+	const started = Date.now();
+	let answers;
+	let raw: string | undefined;
+	if (info.kind === 'clef' && (info.selector === 'clef' || info.selector === 'clef-flash')) {
+		answers = normalizeClefAnswers(questions, await runAI(info.model, buildClefInput(info.selector, questions, person.image.dataUrl, person.id), false));
+	} else if (info.kind === 'clairic') {
+		answers = normalizeClairicAnswers(questions, await runAI(info.model, buildClairicInput(questions, person.image.dataUrl, person.id), false));
+	} else {
+		const modelKey = evaluator as ModelKey;
+		raw = extractText(await runPPEModel(modelKey, info.model, [...person.image.bytes], person.image.dataUrl, buildVlmPrompt(questions, person.id), false));
+		answers = normalizeVlmAnswers(questions, raw);
+	}
+	const summary = summarizePerson(answers);
+	return {
+		id: person.id,
+		...(person.box ? { box: person.box } : {}),
+		answers,
+		...summary,
+		inferenceMs: Date.now() - started,
+		...(raw ? { raw: raw.slice(0, 2000) } : {}),
+	};
+}
 
 async function runPPEModel(
 	modelKey: ModelKey,
 	model: string,
 	imageBytes: number[],
 	imageDataUrl: string,
-	userPrompt: string
+	userPrompt: string,
+	chargeFirstAttempt = true
 ) {
 	if (modelKey === 'llava') {
 		return runAI(model, {
 			image: imageBytes,
 			prompt: `${systemPrompt}\n${userPrompt}`,
 			max_tokens: 512,
-		});
+		}, chargeFirstAttempt);
 	}
 
 	const input = {
+		max_tokens: 512,
 		messages: [
 			{ role: 'system', content: systemPrompt },
 			{ role: 'user', content: userPrompt },
@@ -175,15 +305,15 @@ async function runPPEModel(
 
 	if (modelKey === 'llama') {
 		try {
-			return await runAI(model, input);
+			return await runAI(model, input, chargeFirstAttempt);
 		} catch (error) {
 			if (!isLicenseAgreementError(error)) throw error;
-			await runAI(model, { prompt: 'agree' });
+			await runAI(model, { prompt: 'agree', max_tokens: 16 });
 			return runAI(model, input);
 		}
 	}
 
-	return runAI(model, input);
+	return runAI(model, input, chargeFirstAttempt);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer) {
@@ -225,7 +355,7 @@ function parseAssessment(raw: string): PPEAssessment | null {
 		return {
 			person_count: Math.max(0, Math.round(Number(parsed.person_count))),
 			persons: parsed.persons.map((person) => ({
-				wearing_target: Boolean(person?.wearing_target ?? person?.wearing_hardhat),
+				wearing_target: Boolean(person.wearing_target),
 				location: typeof person?.location === 'string' ? person.location : 'visible person',
 			})),
 		};
@@ -234,16 +364,20 @@ function parseAssessment(raw: string): PPEAssessment | null {
 	}
 }
 
-function findAssessment(value: unknown): Partial<PPEAssessment> | null {
+function findAssessment(value: unknown, depth = 0): PPEAssessment | null {
+	if (depth > 5) return null;
 	if (!value || typeof value !== 'object') return null;
 	const record = value as Record<string, unknown>;
 
 	if (Number.isFinite(record.person_count) && Array.isArray(record.persons)) {
-		return record as Partial<PPEAssessment>;
+		return { person_count: Number(record.person_count), persons: record.persons.slice(0, 50).map((value: unknown) => {
+			const person = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+			return { wearing_target: Boolean(person.wearing_target ?? person.wearing_hardhat), location: typeof person.location === 'string' ? person.location.slice(0, 200) : 'visible person' };
+		}) };
 	}
 
 	for (const key of ['response', 'assessment', 'result']) {
-		const nested = findAssessment(record[key]);
+		const nested = findAssessment(record[key], depth + 1);
 		if (nested) return nested;
 	}
 

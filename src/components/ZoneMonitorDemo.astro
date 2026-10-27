@@ -1,5 +1,8 @@
+---
+import { DETECTOR_STATUS } from '../lib/detector-status';
+---
 <section id="demo" class="demo-section container scroll-reveal" aria-labelledby="zone-title">
-	<div class="demo-card corner-card" data-zone-demo>
+	<div class="demo-card corner-card" data-zone-demo data-detector-available={String(DETECTOR_STATUS.available)}>
 		<span class="corner-top-right"></span>
 		<span class="corner-bottom-left"></span>
 
@@ -10,7 +13,7 @@
 			</div>
 			<div class="status-badge" aria-live="polite">
 				<span class="status-dot" aria-hidden="true"></span>
-				<span data-status-text>Idle</span>
+				<span data-status-text>{DETECTOR_STATUS.available ? 'Idle' : 'Unavailable'}</span>
 			</div>
 		</div>
 
@@ -23,7 +26,7 @@
 						<div class="camera-icon" aria-hidden="true">
 							<svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5V8l3.72-2.13A1.5 1.5 0 0 1 22 7.17v9.66a1.5 1.5 0 0 1-2.28 1.3L16 16v1.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 17.5v-11Zm2.5-.5A.5.5 0 0 0 6 6.5v11a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5v-11a.5.5 0 0 0-.5-.5h-7Zm9.5 4.3v3.4l4 2.29V8.01l-4 2.29Z"></path></svg>
 						</div>
-						<p>Start the camera, then draw a monitored square over the video.</p>
+						<p>{DETECTOR_STATUS.available ? 'Start the camera, then draw a monitored square over the video.' : 'Zone monitoring is disabled while the detector is unavailable.'}</p>
 						<span>Only person detections inside the zone create events.</span>
 					</div>
 				</div>
@@ -31,7 +34,7 @@
 				<canvas id="zone-capture-buffer" width="640" height="360" hidden></canvas>
 
 				<div class="controls" aria-label="Zone monitor controls">
-					<button class="control-button primary" type="button" data-start-button>Start camera</button>
+					<button class="control-button primary" type="button" data-start-button disabled={!DETECTOR_STATUS.available}>{DETECTOR_STATUS.available ? 'Start camera' : 'Detector unavailable'}</button>
 					<button class="control-button ghost" type="button" data-pause-button disabled>Pause stream</button>
 					<button class="control-button outline" type="button" data-draw-button disabled>Draw zone</button>
 					<button class="control-button outline" type="button" data-clear-button disabled>Clear zone</button>
@@ -70,6 +73,7 @@
 	(() => {
 		const root = document.querySelector('[data-zone-demo]');
 		if (!root) return;
+		if (root.dataset.detectorAvailable !== 'true') return;
 
 		const sampleMs = 1000;
 		const minScore = 0.55;

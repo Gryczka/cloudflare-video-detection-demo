@@ -11,6 +11,8 @@
 	// Wraps the Astro `handle()` fetch handler and adds a `scheduled()` cron
 	// handler plus the BudgetCounter Durable Object. See src/worker.ts.
 	"main": "./src/worker.ts",
+	"images": { "binding": "IMAGES" },
+	"secrets": { "required": ["DEMO_SESSION_SECRET"] },
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS"
@@ -102,10 +104,11 @@
 		"SELF_HOST_URL": "https://github.com/Gryczka/cloudflare-video-detection-demo",
 
 		// Account id used to build the Analytics Engine SQL API URL in scheduled().
-		"CF_ACCOUNT_ID": "2bbafcb44187c279aefca7e4afb00578"
+		// Leave empty to skip the optional email reports.
+		"CF_ACCOUNT_ID": ""
 	}
 
-	// Secret (set out-of-band, NOT committed):
+	// Optional reporting secret (not needed for anonymous PPE inference):
 	//   npx wrangler secret put AE_SQL_API_TOKEN
 	// An API token with "Account Analytics: Read" used by scheduled() to query
 	// the Analytics Engine SQL API for the email reports.

@@ -6,6 +6,8 @@
 		"node": ">=22.12.0"
 	},
 	"scripts": {
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit",
 		"dev": "wrangler types && astro dev",
 		"build": "wrangler types && astro build",
 		"preview": "npm run build && astro preview",
@@ -19,6 +21,9 @@
 		"astro": "^6.3.8"
 	},
 	"devDependencies": {
+		"@types/node": "^22.20.5",
+		"typescript": "^5.9.3",
+		"vitest": "^3.2.7",
 		"wrangler": "^4.95.0"
 	},
 	"overrides": {
