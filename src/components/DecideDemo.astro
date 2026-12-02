@@ -47,10 +47,12 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 						type="button"
 						data-preset-button
 						data-preset={key}
+						aria-pressed={key === defaultPresetKey}
 					>
 						{label}
 					</button>
 				))}
+				<a class="preset-button" href="/extract-decide?recipe=fingers#demo">Finger Math ↗</a>
 			</div>
 
 			<button
@@ -63,6 +65,19 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 				Edit questions (E)
 			</button>
 		</div>
+
+		<form class="question-editor" data-category-form hidden>
+			<label class="editor-field" for="category-list">
+				<span class="field-label">Categories to identify</span>
+				<textarea id="category-list" class="editor-input" rows="2" maxlength="2048"
+					aria-describedby="category-hint" data-category-list></textarea>
+			</label>
+			<p class="editor-hint" id="category-hint">Enter up to 16 categories, separated by commas or new lines. Each gets its own yes/no result.</p>
+			<div class="editor-actions">
+				<button class="control-button primary editor-action" type="submit">Apply categories</button>
+				<span role="status" data-category-feedback></span>
+			</div>
+		</form>
 
 		<div
 			id="decide-question-editor"
@@ -243,6 +258,9 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 			switchButton: root.querySelector('[data-switch-button]'),
 			errorPanel: root.querySelector('[data-error-panel]'),
 			presetButtons: root.querySelectorAll('[data-preset-button]'),
+			categoryForm: root.querySelector('[data-category-form]'),
+			categoryList: root.querySelector('[data-category-list]'),
+			categoryFeedback: root.querySelector('[data-category-feedback]'),
 			editorToggle: root.querySelector('[data-editor-toggle]'),
 			editorPanel: root.querySelector('[data-question-editor]'),
 			editorState: root.querySelector('[data-editor-state]'),
@@ -513,6 +531,7 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 		}
 
 		function toggleEditor(forceOpen) {
+			if (selectedPreset === 'categories') forceOpen = false;
 			editorOpen = typeof forceOpen === 'boolean' ? forceOpen : !editorOpen;
 			refs.editorPanel.hidden = !editorOpen;
 			refs.editorToggle.classList.toggle('active', editorOpen);
@@ -647,7 +666,7 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 			const override = customOverrides[selectedPreset];
 			if (!override) return basePreset;
 			return {
-				label: `${basePreset.label} (Custom)`,
+				label: selectedPreset === 'categories' ? basePreset.label : `${basePreset.label} (Custom)`,
 				state: override.state,
 				questions: override.questions,
 				hero: basePreset.hero,
@@ -1159,35 +1178,35 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 			refs.buffer.height = captureHeight;
 			bufferContext.drawImage(refs.video, 0, 0, captureWidth, captureHeight);
 
-			const useCustomPayload = hasCustomOverride(selectedPreset);
-			let fetchUrl = `/api/decide?preset=${encodeURIComponent(selectedPreset)}`;
-			let fetchHeaders = { 'content-type': 'image/jpeg' };
-			let fetchBody = null;
-
-			if (useCustomPayload) {
-				const dataUrl = refs.buffer.toDataURL('image/jpeg', 0.7);
-				if (!dataUrl || dataUrl === 'data:,') return;
-				const active = getActivePreset();
-				fetchUrl = '/api/decide';
-				fetchHeaders = { 'content-type': 'application/json' };
-				fetchBody = JSON.stringify({
-					image: dataUrl,
-					preset: selectedPreset,
-					state: active.state,
-					questions: active.questions,
-				});
-			} else {
-				const blob = await new Promise((resolve) => refs.buffer.toBlob(resolve, 'image/jpeg', 0.7));
-				if (!blob) return;
-				fetchBody = blob;
-			}
-
 			const controller = new AbortController();
 			inFlight = controller;
-			setStatus('Evaluating', 'detecting');
-			const started = performance.now();
-
 			try {
+				const useCustomPayload = hasCustomOverride(selectedPreset);
+				let fetchUrl = `/api/decide?preset=${encodeURIComponent(selectedPreset)}`;
+				let fetchHeaders = { 'content-type': 'image/jpeg' };
+				let fetchBody = null;
+
+				if (useCustomPayload) {
+					const dataUrl = refs.buffer.toDataURL('image/jpeg', 0.7);
+					if (!dataUrl || dataUrl === 'data:,') return;
+					const active = getActivePreset();
+					fetchUrl = '/api/decide';
+					fetchHeaders = { 'content-type': 'application/json' };
+					fetchBody = JSON.stringify({
+						image: dataUrl,
+						preset: selectedPreset,
+						state: active.state,
+						questions: active.questions,
+					});
+				} else {
+					const blob = await new Promise((resolve) => refs.buffer.toBlob(resolve, 'image/jpeg', 0.7));
+					if (!blob || controller.signal.aborted) return;
+					fetchBody = blob;
+				}
+
+				setStatus('Evaluating', 'detecting');
+				const started = performance.now();
+
 				const response = await fetch(fetchUrl, {
 					method: 'POST',
 					body: fetchBody,
@@ -1196,6 +1215,7 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 				});
 
 				const payload = await response.json().catch(() => ({}));
+				if (controller.signal.aborted) return;
 				if (response.status === 429 && payload.demoLimit && payload.reason === 'demo_rate_limit') {
 					setStatus('Demo rate limit, retrying', 'pending');
 					return;
@@ -1261,13 +1281,24 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 		}
 
 		function setPreset(presetKey) {
-			if (!presets[presetKey]) return;
+			if (!Object.hasOwn(presets, presetKey)) return;
 			selectedPreset = presetKey;
 			lastAnswers = null;
 			recentTimestamps.length = 0;
 			refs.presetButtons.forEach((button) => {
-				button.classList.toggle('active', button.dataset.preset === presetKey);
+				const active = button.dataset.preset === presetKey;
+				button.classList.toggle('active', active);
+				button.setAttribute('aria-pressed', String(active));
 			});
+			const categoriesActive = presetKey === 'categories';
+			refs.categoryForm.hidden = !categoriesActive;
+			refs.editorToggle.hidden = categoriesActive;
+			if (categoriesActive) {
+				toggleEditor(false);
+				refs.categoryList.value = Object.values(getActivePreset().questions).map((q) => q.instructions).join(', ');
+				refs.categoryFeedback.textContent = '';
+			}
+			clearError();
 			if (editorOpen) {
 				syncEditorInputs();
 				setEditorFeedback('');
@@ -1278,7 +1309,8 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 					inFlight.abort();
 					inFlight = null;
 				}
-				captureAndDecide();
+				if (intervalId) captureAndDecide();
+				else startPolling();
 			}
 		}
 
@@ -1298,6 +1330,28 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 		refs.switchButton.addEventListener('click', switchCamera);
 		refs.presetButtons.forEach((button) => {
 			button.addEventListener('click', () => setPreset(button.dataset.preset));
+		});
+		refs.categoryForm.addEventListener('submit', (event) => {
+			event.preventDefault();
+			const labels = new Map();
+			for (const part of refs.categoryList.value.split(/[,\n]/)) {
+				const label = part.trim();
+				const key = label.toLowerCase();
+				if (label && !labels.has(key)) labels.set(key, label);
+			}
+			const categories = Array.from(labels.values());
+			if (!categories.length || categories.length > 16 || categories.some((label) => Array.from(label).length > 64)) {
+				refs.categoryFeedback.textContent = 'Enter 1–16 categories, each up to 64 characters.';
+				refs.categoryList.focus();
+				return;
+			}
+			const questions = Object.fromEntries(categories.map((label, i) => [
+				`category_${i + 1}`, { type: 'noul', instructions: label },
+			]));
+			customOverrides.categories = { state: presets.categories.state, questions };
+			persistOverrides();
+			setPreset('categories');
+			refs.categoryFeedback.textContent = `Applied ${categories.length} ${categories.length === 1 ? 'category' : 'categories'}.`;
 		});
 		refs.editorToggle.addEventListener('click', () => toggleEditor());
 		refs.editorApply.addEventListener('click', applyEditorChanges);
@@ -1330,8 +1384,8 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 		});
 
 		window.addEventListener('beforeunload', stopCamera);
-		syncEditorInputs();
-		renderDecisionCards(null);
+		const requestedPreset = new URLSearchParams(location.search).get('preset');
+		setPreset(Object.hasOwn(presets, requestedPreset) ? requestedPreset : defaultPresetKey);
 	})();
 </script>
 
@@ -1455,6 +1509,7 @@ const defaultPreset = PRESETS[defaultPresetKey as keyof typeof PRESETS];
 	}
 
 	.preset-button {
+		text-decoration: none;
 		min-height: 36px;
 		padding: 8px 14px;
 		font-size: 13px;

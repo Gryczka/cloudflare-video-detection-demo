@@ -65,11 +65,14 @@ const tabs = [
 	@media (max-width: 719px) {
 		.nav-tabs {
 			width: 100%;
-			justify-content: space-between;
+			flex-wrap: wrap;
+			justify-content: center;
+			border-radius: var(--radius-lg);
 		}
 
 		a {
-			flex: 1;
+			white-space: nowrap;
+			padding-inline: 10px;
 		}
 	}
 </style>

@@ -39,6 +39,7 @@ const defaultRecipe = RECIPE_MENU[0];
 						type="button"
 						data-recipe-button
 						data-recipe={key}
+						aria-pressed={key === defaultRecipe.key}
 					>
 						{label}
 					</button>
@@ -607,7 +608,11 @@ const defaultRecipe = RECIPE_MENU[0];
 			const entry = RECIPE_MENU.find((r) => r.key === key);
 			if (!entry) return;
 			selectedRecipe = entry.key;
-			refs.recipeButtons.forEach((b) => b.classList.toggle('active', b.dataset.recipe === entry.key));
+			refs.recipeButtons.forEach((button) => {
+				const active = button.dataset.recipe === entry.key;
+				button.classList.toggle('active', active);
+				button.setAttribute('aria-pressed', String(active));
+			});
 			refs.title.textContent = entry.label;
 			refs.blurb.textContent = entry.blurb;
 			refs.settingControls.forEach((el) => {
@@ -621,6 +626,7 @@ const defaultRecipe = RECIPE_MENU[0];
 		refs.switchButton.addEventListener('click', switchCamera);
 		refs.recipeButtons.forEach((b) => b.addEventListener('click', () => setRecipe(b.dataset.recipe)));
 		refs.goal.addEventListener('change', restart);
+		setRecipe(new URLSearchParams(location.search).get('recipe') ?? undefined);
 
 		document.addEventListener('visibilitychange', () => {
 			if (document.hidden) stopPolling();

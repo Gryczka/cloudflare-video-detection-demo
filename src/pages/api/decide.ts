@@ -32,7 +32,7 @@ export const prerender = false;
 export const CLEF_FLASH_MODEL = '@cf/cloudflare/clef-flash';
 export const CLEF_FLASH_SELECTOR = 'clef-flash';
 
-export type BasePresetKey = 'webcam' | 'safety' | 'emoji' | 'bin';
+export type BasePresetKey = 'webcam' | 'safety' | 'emoji' | 'hands' | 'categories' | 'bin';
 export type PresetKey = BasePresetKey | 'custom';
 
 export type NoulQuestion = {
@@ -231,7 +231,7 @@ export const PRESETS: Record<BasePresetKey, DecidePreset> = {
 		},
 	},
 	emoji: {
-		label: 'Emoji',
+		label: 'Face Emoji',
 		state: 'Webcam frame. A person may be making a facial expression at the camera.',
 		questions: {
 			face_visible: {
@@ -246,6 +246,40 @@ export const PRESETS: Record<BasePresetKey, DecidePreset> = {
 			},
 		},
 		hero: { question: 'emoji', gate: 'face_visible', gateMessage: 'No face in view. Step up and make a face.' },
+	},
+	hands: {
+		label: 'Hand Signs',
+		state: 'A camera frame. Examine the most prominent hand.',
+		questions: {
+			sign: {
+				type: 'choice',
+				instructions: 'Which shape does the most prominent hand make?',
+				criteria: {
+					thumbs_up: '👍 Closed fist with the thumb extended upward',
+					thumbs_down: '👎 Closed fist with the thumb extended downward',
+					peace: '✌️ Index and middle fingers extended in a V',
+					ok: '👌 Thumb and index finger form a ring with the other fingers extended',
+					pointing: '☝️ Only the index finger is extended',
+					open_palm: '✋ All five fingers extended with the palm facing the camera',
+					fist: '✊ All fingers curled into a closed fist',
+					other: 'The hand is making a different or unclear sign',
+					no_hand: 'No hand is visible',
+				},
+			},
+		},
+		hero: {
+			question: 'sign', hideOptions: ['other', 'no_hand'],
+			gateMessage: 'Show a hand sign to the camera.',
+		},
+	},
+	categories: {
+		label: 'Custom Categories',
+		state: 'Each question names something to look for. Answer yes if it is visible anywhere in the current frame. Check each category independently.',
+		questions: {
+			category_1: { type: 'noul', instructions: 'Coffee mug' },
+			category_2: { type: 'noul', instructions: 'Headphones' },
+			category_3: { type: 'noul', instructions: 'Open palm' },
+		},
 	},
 	bin: {
 		label: 'Which Bin?',

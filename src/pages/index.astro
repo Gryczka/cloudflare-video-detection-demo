@@ -33,13 +33,33 @@ const steps = [
 		<Hero
 			kicker="Live object detection on Cloudflare Workers"
 			title="See the world through Workers AI"
-			subtitle="Stream bounded sampled camera frames to the guarded legacy DETR binding and render object boxes over your video. On-demand PPE checks have a separate budget."
+			subtitle="Draw boxes around objects with DETR, or use Brady Joslin’s Clef Flash and Clairic demos to match an expression, read a hand sign, and count raised fingers."
 			model="@cf/facebook/detr-resnet-50"
 			meta="legacy model · guarded"
 			cta={{ label: 'Try live detection', href: '#demo' }}
 		/>
+		<nav class="preset-links container" aria-label="Try a camera preset">
+			<a href="/decide?preset=emoji#demo">Face Emoji</a>
+			<a href="/decide?preset=hands#demo">Hand Signs</a>
+			<a href="/extract-decide?recipe=fingers#demo">Finger Math</a>
+			<a href="/decide?preset=categories#demo">Custom Categories</a>
+		</nav>
 		<VideoDemo />
 		<HowItWorks steps={steps} />
 	</main>
 	<Footer />
 </Layout>
+
+<style>
+	.preset-links {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px 20px;
+	}
+	.preset-links a {
+		padding-block: 5px;
+		font-size: 14px;
+		text-underline-offset: 4px;
+	}
+</style>
